@@ -487,7 +487,8 @@ describe.skipIf(!url)("GA4 sync", () => {
     expect(await kindCount("place")).toBe(57);
     // The counting copy is told which months changed.
     const marks = await db.execute<{ kind: string }>(sql`
-      select distinct kind from analytics_dirty where connector_id = ${connectorId} order by 1`);
+      select kind from analytics_dirty where connector_id = ${connectorId}
+      group by kind order by kind collate "C"`);
     expect(marks.map((m) => m.kind)).toEqual([
       "totals_breakdowns",
       "totals_day_state",

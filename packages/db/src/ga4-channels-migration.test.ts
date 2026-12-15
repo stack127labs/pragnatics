@@ -101,7 +101,7 @@ describe.skipIf(!url)("migration 0026: GA4 channels as Pragnatics' channels", ()
     const rows = await db.execute(sql`
       select connector_id as c, channel, utm_source, visits, engaged_visits, visitors,
         new_visitors, key_events, revenue
-      from totals_breakdowns where kind = 'traffic' order by connector_id, channel`);
+      from totals_breakdowns where kind = 'traffic' order by connector_id, channel collate "C"`);
     expect([...rows]).toEqual([
       expect.objectContaining({ c: G, channel: "(other)", visits: 1, visitors: 1 }),
       expect.objectContaining({ c: G, channel: "Direct", visits: 3, visitors: 3 }),
@@ -125,7 +125,7 @@ describe.skipIf(!url)("migration 0026: GA4 channels as Pragnatics' channels", ()
   it("merges page split rows, adding numbers and keeping unknown ones null", async () => {
     const rows = await db.execute(sql`
       select channel, country, page_key, pageviews, visits, events from totals_breakdowns
-      where kind = 'page_split' order by channel, country`);
+      where kind = 'page_split' order by channel collate "C", country collate "C"`);
     expect([...rows]).toEqual([
       {
         channel: "AI assistants",
@@ -153,7 +153,8 @@ describe.skipIf(!url)("migration 0026: GA4 channels as Pragnatics' channels", ()
   it("keeps week and month users exact for a channel of one group, unknown for several", async () => {
     const rows = await db.execute(sql`
       select connector_id as c, kind, period, start::text, value, visitors
-      from totals_period_visitors order by connector_id, kind, period, value`);
+      from totals_period_visitors
+      order by connector_id, kind collate "C", period collate "C", value collate "C"`);
     expect([...rows]).toEqual([
       {
         c: G,

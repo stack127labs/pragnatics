@@ -66,7 +66,9 @@ describe.skipIf(!url)("migration 0035: site reader resume", () => {
 
   it("gives pages whose last read failed one failure, so they are tried again", async () => {
     expect([
-      ...(await db.execute(sql`select page_key, read_failures from site_pages order by page_key`)),
+      ...(await db.execute(
+        sql`select page_key, read_failures from site_pages order by page_key collate "C"`,
+      )),
     ]).toEqual([
       { page_key: "/blocked", read_failures: 0 },
       { page_key: "/busy", read_failures: 1 },

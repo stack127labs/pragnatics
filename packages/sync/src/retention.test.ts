@@ -600,7 +600,8 @@ describe.skipIf(!url)("raw-row retention", () => {
       visits: number;
     }>(sql`
       select path, page_key, pageviews, visits from totals_breakdowns
-      where connector_id = ${id} and kind = 'page' and date = '2026-08-03' order by pageviews desc, path`);
+      where connector_id = ${id} and kind = 'page' and date = '2026-08-03'
+      order by pageviews desc, path collate "C"`);
     expect(pages.map((p) => [p.path, p.pageviews])).toEqual([
       ["/a", 3],
       ["(other)", 2],
@@ -646,7 +647,7 @@ describe.skipIf(!url)("raw-row retention", () => {
     const split = await conn.db.execute<{ path: string; device: string; pageviews: number }>(sql`
       select path, device, sum(pageviews)::int as pageviews from totals_breakdowns
       where connector_id = ${id} and kind = 'page_split' and date = '2026-08-03'
-      group by 1, 2 order by 1, 2`);
+      group by path, device order by path collate "C", device collate "C"`);
     expect(split.map((r) => [r.path, r.device, r.pageviews])).toEqual([
       ["(other)", "desktop", 1],
       ["(other)", "mobile", 2],
