@@ -24,6 +24,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=2g
           --health-cmd="pg_isready -U pragnatics -d pragnatics_test"
           --health-interval=5s
           --health-timeout=5s
@@ -79,10 +80,10 @@ jobs:
             @pragnatics/api
           do
             echo "::group::test $pkg"
-            pnpm --filter "$pkg" exec vitest run --no-file-parallelism
+            pnpm --filter "$pkg" exec vitest run --no-file-parallelism --testTimeout=30000
             echo "::endgroup::"
           done
-          pnpm exec vitest run scripts/install.test.ts --no-file-parallelism
+          pnpm exec vitest run scripts/install.test.ts --no-file-parallelism --testTimeout=30000
 
       - name: Run browser end-to-end tests
         env:

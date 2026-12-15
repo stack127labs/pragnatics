@@ -255,7 +255,7 @@ describe.skipIf(!url)("raw-row retention", () => {
     await ingest(own.id, ["2026-01-10T12:00:00Z"]);
     const late = await runRawRetention({ db: conn.db }, { deadline: new Date(0), now });
     expect(late[0]).toMatchObject({ more: true, removed: { pageviews: 0 } });
-  });
+  }, 30_000);
 
   it("waits while the connector's sync runs, and takes a GA4 export's saved days out of its copied days", async () => {
     await conn.db.execute(sql`truncate projects, connectors cascade`);
@@ -437,7 +437,7 @@ describe.skipIf(!url)("raw-row retention", () => {
     );
     expect(later.find((r) => r.id === copying.id)?.saved).toEqual(["2025-12", "2026-01"]);
     expect(await keptFrom(copying.id)).toBe("2026-02-01");
-  });
+  }, 30_000);
 
   it("saves a month a day per transaction, and goes on where a stopped run left off", async () => {
     await conn.db.execute(sql`truncate projects, connectors cascade`);

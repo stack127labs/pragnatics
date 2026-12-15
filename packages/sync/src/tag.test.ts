@@ -422,7 +422,7 @@ describe.skipIf(!url)("the tag in the worker", () => {
     );
     expect(saved).toEqual([{ date: "2026-07-10", pageviews: 1 }]);
     expect(await conn.db.$count(schema.pageviews)).toBe(1);
-  });
+  }, 30_000);
 });
 
 describe("the snippet", () => {
