@@ -1,0 +1,236 @@
+{
+  "dimensionHeaders": [
+    {
+      "name": "date"
+    },
+    {
+      "name": "sessionSource"
+    },
+    {
+      "name": "sessionMedium"
+    },
+    {
+      "name": "sessionCampaignName"
+    },
+    {
+      "name": "sessionDefaultChannelGroup"
+    }
+  ],
+  "metricHeaders": [
+    {
+      "name": "sessions",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "engagedSessions",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "activeUsers",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "newUsers",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "keyEvents",
+      "type": "TYPE_FLOAT"
+    },
+    {
+      "name": "totalRevenue",
+      "type": "TYPE_CURRENCY"
+    }
+  ],
+  "rows": [
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "bing"
+        },
+        {
+          "value": "organic"
+        },
+        {
+          "value": "(organic)"
+        },
+        {
+          "value": "Organic Search"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "198"
+        },
+        {
+          "value": "92"
+        },
+        {
+          "value": "164"
+        },
+        {
+          "value": "160"
+        },
+        {
+          "value": "0"
+        },
+        {
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "(direct)"
+        },
+        {
+          "value": "(none)"
+        },
+        {
+          "value": "(direct)"
+        },
+        {
+          "value": "Direct"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "42"
+        },
+        {
+          "value": "3"
+        },
+        {
+          "value": "41"
+        },
+        {
+          "value": "41"
+        },
+        {
+          "value": "0"
+        },
+        {
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "yahoo"
+        },
+        {
+          "value": "organic"
+        },
+        {
+          "value": "(organic)"
+        },
+        {
+          "value": "Organic Search"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "26"
+        },
+        {
+          "value": "15"
+        },
+        {
+          "value": "24"
+        },
+        {
+          "value": "24"
+        },
+        {
+          "value": "0"
+        },
+        {
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "t.co"
+        },
+        {
+          "value": "referral"
+        },
+        {
+          "value": "(referral)"
+        },
+        {
+          "value": "Organic Social"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "9"
+        },
+        {
+          "value": "1"
+        },
+        {
+          "value": "9"
+        },
+        {
+          "value": "9"
+        },
+        {
+          "value": "0"
+        },
+        {
+          "value": "0"
+        }
+      ]
+    }
+  ],
+  "rowCount": 18,
+  "metadata": {
+    "schemaRestrictionResponse": {},
+    "currencyCode": "USD",
+    "timeZone": "America/New_York"
+  },
+  "propertyQuota": {
+    "tokensPerDay": {
+      "consumed": 1,
+      "remaining": 199696
+    },
+    "tokensPerHour": {
+      "consumed": 1,
+      "remaining": 39696
+    },
+    "concurrentRequests": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "serverErrorsPerProjectPerHour": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "potentiallyThresholdedRequestsPerHour": {
+      "consumed": 0,
+      "remaining": 120
+    },
+    "tokensPerProjectPerHour": {
+      "consumed": 1,
+      "remaining": 13896
+    }
+  },
+  "kind": "analyticsData#runReport"
+}

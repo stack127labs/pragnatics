@@ -1,0 +1,17 @@
+{
+  "rows": [
+    {
+      "report_day": "2026-11-28",
+      "revenue": 15.4321,
+      "pageviews": 2400,
+      "visits": 1200
+    },
+    {
+      "report_day": "2026-11-29",
+      "revenue": 0,
+      "pageviews": 80,
+      "visits": 50
+    }
+  ],
+  "total_rows": 2
+}

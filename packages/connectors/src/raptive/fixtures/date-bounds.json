@@ -1,0 +1,12 @@
+{
+  "data": {
+    "analyticsDateBounds": {
+      "range": { "startDate": "2025-06-01", "endDate": "2026-11-28" },
+      "mostRecentDay": { "startDate": "2026-11-28", "endDate": "2026-11-28" }
+    },
+    "earningsDateBounds": {
+      "range": { "startDate": "2025-06-01", "endDate": "2026-11-29" },
+      "mostRecentDay": { "startDate": "2026-11-29", "endDate": "2026-11-29" }
+    }
+  }
+}

@@ -1,0 +1,172 @@
+{
+  "dimensionHeaders": [
+    {
+      "name": "date"
+    },
+    {
+      "name": "deviceCategory"
+    },
+    {
+      "name": "browser"
+    },
+    {
+      "name": "operatingSystem"
+    }
+  ],
+  "metricHeaders": [
+    {
+      "name": "sessions",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "activeUsers",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "screenPageViews",
+      "type": "TYPE_INTEGER"
+    }
+  ],
+  "rows": [
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "desktop"
+        },
+        {
+          "value": "Edge"
+        },
+        {
+          "value": "Windows"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "173"
+        },
+        {
+          "value": "140"
+        },
+        {
+          "value": "168"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "desktop"
+        },
+        {
+          "value": "Chrome"
+        },
+        {
+          "value": "Windows"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "72"
+        },
+        {
+          "value": "68"
+        },
+        {
+          "value": "79"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "mobile"
+        },
+        {
+          "value": "Chrome"
+        },
+        {
+          "value": "Android"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "15"
+        },
+        {
+          "value": "14"
+        },
+        {
+          "value": "15"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "desktop"
+        },
+        {
+          "value": "Chrome"
+        },
+        {
+          "value": "Linux"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "9"
+        },
+        {
+          "value": "9"
+        },
+        {
+          "value": "5"
+        }
+      ]
+    }
+  ],
+  "rowCount": 17,
+  "metadata": {
+    "currencyCode": "USD",
+    "timeZone": "America/New_York"
+  },
+  "propertyQuota": {
+    "tokensPerDay": {
+      "consumed": 1,
+      "remaining": 199694
+    },
+    "tokensPerHour": {
+      "consumed": 1,
+      "remaining": 39694
+    },
+    "concurrentRequests": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "serverErrorsPerProjectPerHour": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "potentiallyThresholdedRequestsPerHour": {
+      "consumed": 0,
+      "remaining": 120
+    },
+    "tokensPerProjectPerHour": {
+      "consumed": 1,
+      "remaining": 13894
+    }
+  },
+  "kind": "analyticsData#runReport"
+}

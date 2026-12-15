@@ -1,0 +1,174 @@
+{
+  "dimensionHeaders": [
+    {
+      "name": "date"
+    },
+    {
+      "name": "pagePath"
+    }
+  ],
+  "metricHeaders": [
+    {
+      "name": "screenPageViews",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "activeUsers",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "sessions",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "userEngagementDuration",
+      "type": "TYPE_SECONDS"
+    },
+    {
+      "name": "keyEvents",
+      "type": "TYPE_FLOAT"
+    }
+  ],
+  "rows": [
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/trail-running-shoes"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "76"
+        },
+        {
+          "value": "61"
+        },
+        {
+          "value": "72"
+        },
+        {
+          "value": "927"
+        },
+        {
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/volleyball-shoes"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "33"
+        },
+        {
+          "value": "32"
+        },
+        {
+          "value": "36"
+        },
+        {
+          "value": "152"
+        },
+        {
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/hiking-boots"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "25"
+        },
+        {
+          "value": "24"
+        },
+        {
+          "value": "27"
+        },
+        {
+          "value": "266"
+        },
+        {
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/boxing-gloves-guide"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "14"
+        },
+        {
+          "value": "14"
+        },
+        {
+          "value": "14"
+        },
+        {
+          "value": "119"
+        },
+        {
+          "value": "0"
+        }
+      ]
+    }
+  ],
+  "rowCount": 58,
+  "metadata": {
+    "currencyCode": "USD",
+    "timeZone": "America/New_York"
+  },
+  "propertyQuota": {
+    "tokensPerDay": {
+      "consumed": 1,
+      "remaining": 199699
+    },
+    "tokensPerHour": {
+      "consumed": 1,
+      "remaining": 39600
+    },
+    "concurrentRequests": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "serverErrorsPerProjectPerHour": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "potentiallyThresholdedRequestsPerHour": {
+      "consumed": 0,
+      "remaining": 120
+    },
+    "tokensPerProjectPerHour": {
+      "consumed": 1,
+      "remaining": 13899
+    }
+  },
+  "kind": "analyticsData#runReport"
+}

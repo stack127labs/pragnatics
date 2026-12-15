@@ -1,0 +1,9 @@
+{
+  "name": "networks/21700000/operations/reports/runs/777",
+  "metadata": {
+    "@type": "type.googleapis.com/google.ads.admanager.v1.RunReportMetadata",
+    "percentComplete": 0,
+    "report": "networks/21700000/reports/555"
+  },
+  "done": false
+}

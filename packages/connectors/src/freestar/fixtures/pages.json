@@ -1,0 +1,23 @@
+{
+  "query": { "timezone": "UTC" },
+  "data": [
+    {
+      "NdrUrl.clean_url": "https://example.com/a/",
+      "NdrUrl.record_date": "2026-11-28",
+      "NdrUrl.net_revenue": 0.75,
+      "NdrUrl.impressions": 60
+    },
+    {
+      "NdrUrl.clean_url": "https://example.com/b/",
+      "NdrUrl.record_date": "2026-11-28",
+      "NdrUrl.net_revenue": 0.5,
+      "NdrUrl.impressions": 40
+    },
+    {
+      "NdrUrl.clean_url": "https://example.com/c/",
+      "NdrUrl.record_date": "2026-11-28",
+      "NdrUrl.net_revenue": 0.1,
+      "NdrUrl.impressions": 9
+    }
+  ]
+}

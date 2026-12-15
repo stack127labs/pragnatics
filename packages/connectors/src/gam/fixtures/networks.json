@@ -1,0 +1,16 @@
+{
+  "networks": [
+    {
+      "name": "networks/21700000",
+      "networkId": "4410000",
+      "networkCode": "21700000",
+      "displayName": "Example Media",
+      "propertyCode": "ca-pub-0000000000000000",
+      "timeZone": "America/New_York",
+      "currencyCode": "USD",
+      "secondaryCurrencyCodes": [],
+      "effectiveRootAdUnit": "networks/21700000/adUnits/100000",
+      "testNetwork": false
+    }
+  ]
+}

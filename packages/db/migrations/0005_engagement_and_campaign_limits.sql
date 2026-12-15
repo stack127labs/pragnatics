@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "engagement_only" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "visits" ADD COLUMN "campaign_query_at_source_limit" boolean DEFAULT false NOT NULL;

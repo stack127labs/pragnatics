@@ -1,0 +1,58 @@
+[data-theme='dark'],
+.dark {
+  --helpers-os-appearance: Dark;
+  --hue: 180;
+  --chroma: 0.005;
+  --surface: 0.19;
+  --elevation-step: 0.025;
+  --contrast: 0.5;
+  --foreground-lightness: 0.95;
+  --muted-foreground-level: 0.8;
+  --tertiary-foreground-level: 0.65;
+  /* Light default --field-alpha (0.015) disappears on dark plates; dig harder. */
+  --field-alpha: 0.12;
+
+  --code-block-5: 13.8deg 89.7% 69.6%;
+  --code-block-4: 276.1deg 67.7% 74.5%;
+  --code-block-3: 83.8deg 61.7% 63.1%;
+  --code-block-2: 33.2deg 90.3% 75.7%;
+  --code-block-1: 170.8deg 43.1% 61.4%;
+
+  /* Stepped numeric scales (per-theme literals; mapped in theme.css) */
+  --secondary-default: 247.8deg 100% 70%;
+  --secondary-400: 248.3deg 54.5% 25.9%;
+  --secondary-200: 248deg 53.6% 11%;
+  /*
+   * Pragnatics teal (docs/brand-and-design.md). Dark theme: 400 #5EE6D0 for
+   * buttons, links, focus rings, chart colour 1 and "went up"; text on it is
+   * near-black. 200..400 below are deep tints for quiet fills and borders.
+   */
+  --brand-default: 170.29deg 73.12% 63.53%; /* 400 #5EE6D0 */
+  --brand-600: 170.29deg 73.12% 63.53%; /* text: 400 #5EE6D0 */
+  --brand-500: 171.85deg 80.2% 19.8%; /* 800 #0A5B50 */
+  --brand-400: 172deg 85% 11%;
+  --brand-300: 172deg 85% 8%;
+  --brand-200: 172deg 90% 3%;
+  /* Ink: the second brand colour ("natics" and the mark's line). */
+  --brand-ink: #f2f2ee;
+  --primary: #5ee6d0;
+  --primary-hover: #8eeddd;
+  --primary-bright: #5ee6d0;
+  --primary-bright-hover: #8eeddd;
+  --primary-foreground: #0b0b0b;
+  --primary-solid: #5ee6d0;
+  --primary-solid-hover: #8eeddd;
+  --primary-solid-foreground: #0b0b0b;
+  --warning-default: 38.9deg 100% 42.9%;
+  --warning-600: 38.9deg 100% 42.9%;
+  --warning-500: 34.8deg 90.9% 21.6%;
+  --warning-400: 33.2deg 100% 14.5%;
+  --warning-300: 32.3deg 100% 10.2%;
+  --warning-200: 36.6deg 100% 8%;
+  --destructive-default: 10.2deg 77.9% 53.9%;
+  --destructive-600: 9.7deg 85.2% 62.9%;
+  --destructive-500: 7.9deg 71.6% 29%;
+  --destructive-400: 6.7deg 60% 20.6%;
+  --destructive-300: 7.5deg 51.3% 15.3%;
+  --destructive-200: 10.9deg 23.4% 9.2%;
+}

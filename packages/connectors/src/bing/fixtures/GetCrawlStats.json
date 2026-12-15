@@ -1,0 +1,58 @@
+{
+  "d": [
+    {
+      "__type": "CrawlStats:#Microsoft.Bing.Webmaster.Api",
+      "AllOtherCodes": 1327,
+      "BlockedByRobotsTxt": 1,
+      "Code2xx": 31466,
+      "Code301": 845,
+      "Code302": 0,
+      "Code4xx": 341,
+      "Code5xx": 32,
+      "ConnectionTimeout": 129,
+      "ContainsMalware": 0,
+      "CrawledPages": 44575,
+      "CrawlErrors": 603,
+      "Date": "/Date(1795132800000)/",
+      "DnsFailures": 0,
+      "InIndex": 8322,
+      "InLinks": 889
+    },
+    {
+      "__type": "CrawlStats:#Microsoft.Bing.Webmaster.Api",
+      "AllOtherCodes": 1257,
+      "BlockedByRobotsTxt": 1,
+      "Code2xx": 31771,
+      "Code301": 872,
+      "Code302": 0,
+      "Code4xx": 335,
+      "Code5xx": 32,
+      "ConnectionTimeout": 102,
+      "ContainsMalware": 0,
+      "CrawledPages": 44344,
+      "CrawlErrors": 577,
+      "Date": "/Date(1795219200000)/",
+      "DnsFailures": 0,
+      "InIndex": 8398,
+      "InLinks": 896
+    },
+    {
+      "__type": "CrawlStats:#Microsoft.Bing.Webmaster.Api",
+      "AllOtherCodes": 1261,
+      "BlockedByRobotsTxt": 1,
+      "Code2xx": 32131,
+      "Code301": 887,
+      "Code302": 0,
+      "Code4xx": 489,
+      "Code5xx": 41,
+      "ConnectionTimeout": 22,
+      "ContainsMalware": 0,
+      "CrawledPages": 49419,
+      "CrawlErrors": 672,
+      "Date": "/Date(1795305600000)/",
+      "DnsFailures": 0,
+      "InIndex": 8493,
+      "InLinks": 907
+    }
+  ]
+}

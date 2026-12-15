@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.next/
+coverage/
+*.log
+.DS_Store
+
+# Local env files (never commit). .env.example is committed.
+.env
+.env.*
+!.env.example
+
+
+# The commit a Docker build saves (Dockerfile, packages/core/src/build.ts).
+.pragnatics-build-commit

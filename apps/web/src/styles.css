@@ -1,0 +1,114 @@
+/* The app's CSS: Supabase's theme and Tailwind setup (ui/supabase, unchanged
+ * apart from paths), then our font and app-feel rules. */
+@import "./ui/supabase/config/tailwind.config.css";
+
+/* Geist and Geist Mono ship with the app (the geist npm package). */
+@font-face {
+  font-family: "Geist";
+  src: url("../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Supabase's theme reads these for font-sans and font-mono (config/css/theme.css). */
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-source-code-pro: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* The notch and home bar on phones (index.html sets viewport-fit=cover). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+@layer base {
+  /* Borders take the theme's border colour, as in Supabase's apps
+   * (apps/studio/styles/globals.css); Tailwind's own default is currentColor. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border-default, currentColor);
+  }
+  html,
+  body {
+    /* No scroll bounce or browser pull to refresh: the app has its own. */
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  /* No text selection on controls, so long-presses don't select labels. */
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="menuitem"],
+  [role="option"],
+  label,
+  summary,
+  select {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/* Reduced motion: transitions and animations finish at once (the sidebar,
+ * drawers, menus and screen fades). */
+/* biome-ignore-start lint/complexity/noImportantStyles: must win over every component's own timing. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: - */
+
+/* Figures that change or sit in columns line up and don't jump. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The chart tooltip, styled like Supabase's tooltip (shadcn/ui/tooltip.tsx). */
+@layer components {
+  .chart-tooltip {
+    @apply rounded-md bg-alternative dark:bg-card floating-surface-shadow-sm px-2 py-1.5 text-xs text-foreground font-sans;
+    min-width: 140px;
+  }
+  .chart-tooltip-title {
+    @apply text-foreground-light mb-1;
+  }
+  .chart-tooltip-row {
+    @apply flex items-center gap-2 py-0.5;
+  }
+  .chart-tooltip-dot {
+    @apply size-2 shrink-0 rounded-full;
+  }
+  .chart-tooltip-name {
+    @apply text-foreground-light;
+  }
+  .chart-tooltip-value {
+    @apply ml-auto pl-4 text-foreground;
+    font-variant-numeric: tabular-nums;
+  }
+  /* A quiet line under a row (another tool's own days). */
+  .chart-tooltip-note {
+    @apply text-foreground-lighter pl-4;
+  }
+}

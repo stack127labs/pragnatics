@@ -1,0 +1,17 @@
+{
+  "accountSummaries": [
+    {
+      "name": "accountSummaries/162115422",
+      "account": "accounts/162115422",
+      "displayName": "Example Account",
+      "propertySummaries": [
+        {
+          "property": "properties/412345678",
+          "displayName": "Example",
+          "propertyType": "PROPERTY_TYPE_ORDINARY",
+          "parent": "accounts/162115422"
+        }
+      ]
+    }
+  ]
+}

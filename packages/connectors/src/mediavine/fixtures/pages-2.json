@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "start_date": "2026-11-28",
+    "end_date": "2026-11-28"
+  },
+  "data": [
+    {
+      "site_id": 9367,
+      "path": "/",
+      "cpm": 2.1,
+      "fillrate": 97,
+      "pageviews": 900,
+      "monetizable_pageviews": 880,
+      "paid_impressions": null,
+      "filled_impressions": 4100,
+      "net_revenue": 8.01,
+      "pageviews_rpm": 8.9,
+      "monetizable_pageviews_rpm": 9.1,
+      "viewability": 69,
+      "finalized": true
+    }
+  ],
+  "pagination": {
+    "next_cursor": null,
+    "has_more": false
+  }
+}

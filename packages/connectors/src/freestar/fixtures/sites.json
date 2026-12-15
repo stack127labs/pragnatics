@@ -1,0 +1,15 @@
+{
+  "query": { "timezone": "UTC" },
+  "data": [
+    {
+      "NdrWebCombinedWithPageviews.site_domain": "example.com",
+      "NdrWebCombinedWithPageviews.site_name": "Example",
+      "NdrWebCombinedWithPageviews.net_revenue": 900.5
+    },
+    {
+      "NdrWebCombinedWithPageviews.site_domain": "other-example.org",
+      "NdrWebCombinedWithPageviews.site_name": "Other",
+      "NdrWebCombinedWithPageviews.net_revenue": 10
+    }
+  ]
+}

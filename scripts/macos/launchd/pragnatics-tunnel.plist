@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Cloudflare Tunnel for Pragnatics (macOS): carries PRAGNATICS_PUBLIC_URL to the
+  Pragnatics server on this Mac. cloudflared connects out to Cloudflare, so no
+  port is opened on this Mac or the router. The tunnel and its route are
+  managed in Cloudflare; the token comes from PRAGNATICS_TUNNEL_TOKEN in the
+  Pragnatics .env, read by scripts/macos/pragnatics-tunnel so it never appears in
+  the process list. This is a template: scripts/macos/install-pragnatics.sh
+  fills in the placeholders and installs the result in ~/Library/LaunchAgents.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>@@PREFIX@@.pragnatics-tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>@@APP@@/scripts/macos/pragnatics-tunnel</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@@TUNNEL_PATH@@</string>
+    <key>HOME</key>
+    <string>@@HOME@@</string>
+    <key>PRAGNATICS_ENV_FILE</key>
+    <string>@@ENV_FILE@@</string>
+    <key>PRAGNATICS_CLOUDFLARED</key>
+    <string>@@CLOUDFLARED@@</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+  <key>StandardOutPath</key>
+  <string>@@LOG_DIR@@/tunnel.log</string>
+  <key>StandardErrorPath</key>
+  <string>@@LOG_DIR@@/tunnel.log</string>
+</dict>
+</plist>

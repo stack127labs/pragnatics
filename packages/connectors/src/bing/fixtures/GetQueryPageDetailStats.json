@@ -1,0 +1,46 @@
+{
+  "d": [
+    {
+      "__type": "DetailedQueryStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 1,
+      "Date": "/Date(1792713600000)/",
+      "Impressions": 24,
+      "Position": 8
+    },
+    {
+      "__type": "DetailedQueryStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 0,
+      "Date": "/Date(1792713600000)/",
+      "Impressions": 108,
+      "Position": 10
+    },
+    {
+      "__type": "DetailedQueryStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 0,
+      "Date": "/Date(1792713600000)/",
+      "Impressions": 100,
+      "Position": 9
+    },
+    {
+      "__type": "DetailedQueryStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 0,
+      "Date": "/Date(1792713600000)/",
+      "Impressions": 3,
+      "Position": 5
+    },
+    {
+      "__type": "DetailedQueryStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 0,
+      "Date": "/Date(1793923200000)/",
+      "Impressions": 29,
+      "Position": 10
+    },
+    {
+      "__type": "DetailedQueryStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 0,
+      "Date": "/Date(1793923200000)/",
+      "Impressions": 17,
+      "Position": 9
+    }
+  ]
+}

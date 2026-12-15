@@ -1,0 +1,14 @@
+[
+  {
+    "path": "/example-org/example-repo",
+    "title": "Overview",
+    "count": 2,
+    "uniques": 2
+  },
+  {
+    "path": "/example-org/example-repo/releases/tag/v0.2.0",
+    "title": "/releases/tag/v0.2.0",
+    "count": 1,
+    "uniques": 1
+  }
+]

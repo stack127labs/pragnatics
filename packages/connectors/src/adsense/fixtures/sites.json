@@ -1,0 +1,18 @@
+{
+  "sites": [
+    {
+      "name": "accounts/pub-1234567890123456/sites/1111",
+      "reportingDimensionId": "ca-pub-1234567890123456:1111",
+      "domain": "example.com",
+      "state": "READY",
+      "autoAdsEnabled": true
+    },
+    {
+      "name": "accounts/pub-1234567890123456/sites/2222",
+      "reportingDimensionId": "ca-pub-1234567890123456:2222",
+      "domain": "other-example.org",
+      "state": "GETTING_READY",
+      "autoAdsEnabled": false
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "columns": [
+    {
+      "name": "report_day",
+      "data_type": "date",
+      "column_type": "dimension",
+      "description": "The day the activity was recorded.",
+      "data_sets": ["pageview", "impression", "earnings", "network_video"]
+    },
+    {
+      "name": "visits",
+      "data_type": "number",
+      "column_type": "metric",
+      "description": "Number of visits (sessions).",
+      "unit": {
+        "type": "count"
+      },
+      "data_sets": ["pageview", "impression", "earnings"]
+    },
+    {
+      "name": "revenue",
+      "data_type": "number",
+      "column_type": "metric",
+      "description": "Your total earnings.",
+      "unit": {
+        "type": "currency",
+        "value": "USD"
+      },
+      "data_sets": ["pageview", "impression", "earnings", "network_video"]
+    },
+    {
+      "name": "pageviews",
+      "data_type": "number",
+      "column_type": "metric",
+      "description": "Pageviews.",
+      "unit": {
+        "type": "count"
+      },
+      "data_sets": ["pageview", "impression"]
+    },
+    {
+      "name": "page",
+      "data_type": "string",
+      "column_type": "dimension",
+      "description": "Page URL.",
+      "data_sets": ["pageview"]
+    },
+    {
+      "name": "epmv",
+      "data_type": "number",
+      "column_type": "metric",
+      "description": "Earnings per 1,000 visits.",
+      "unit": {
+        "type": "currency",
+        "value": "USD"
+      },
+      "data_sets": ["pageview"]
+    }
+  ]
+}

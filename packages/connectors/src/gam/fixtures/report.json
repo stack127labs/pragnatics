@@ -1,0 +1,19 @@
+{
+  "name": "networks/21700000/reports/555",
+  "reportId": "555",
+  "visibility": "HIDDEN",
+  "displayName": "Pragnatics: revenue per day",
+  "reportDefinition": {
+    "dimensions": ["DATE"],
+    "metrics": ["REVENUE", "IMPRESSIONS", "CLICKS"],
+    "dateRange": {
+      "fixed": {
+        "startDate": { "year": 2026, "month": 12, "day": 3 },
+        "endDate": { "year": 2026, "month": 12, "day": 3 }
+      }
+    },
+    "reportType": "HISTORICAL",
+    "timeZoneSource": "PUBLISHER",
+    "currencyCode": "USD"
+  }
+}

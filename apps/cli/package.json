@@ -1,0 +1,26 @@
+{
+  "name": "@pragnatics/cli",
+  "version": "0.1.0-alpha.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "start": "node --import tsx --env-file-if-exists=../../.env src/index.ts",
+    "db:rehearse": "node --import tsx --env-file-if-exists=../../.env src/rehearse.ts"
+  },
+  "dependencies": {
+    "@pragnatics/analytics": "workspace:*",
+    "@pragnatics/auth": "workspace:*",
+    "@pragnatics/connectors": "workspace:*",
+    "@pragnatics/core": "workspace:*",
+    "@pragnatics/db": "workspace:*",
+    "@pragnatics/site-reader": "workspace:*",
+    "@pragnatics/stats": "workspace:*",
+    "@pragnatics/sync": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  }
+}

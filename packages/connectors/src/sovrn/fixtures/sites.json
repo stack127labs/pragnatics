@@ -1,0 +1,5 @@
+[
+  { "domain": "example.com", "publisherRevenue": 310.5 },
+  { "domain": "example.com", "publisherRevenue": 12.25 },
+  { "domain": "other-example.org", "publisherRevenue": 4.01 }
+]

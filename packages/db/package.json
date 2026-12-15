@@ -1,0 +1,23 @@
+{
+  "name": "@pragnatics/db",
+  "version": "0.1.0-alpha.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "db:check": "node --import tsx --env-file-if-exists=../../.env scripts/check.ts",
+    "db:migrate": "node --import tsx --env-file-if-exists=../../.env scripts/migrate.ts",
+    "db:generate": "node --env-file-if-exists=../../.env ./node_modules/drizzle-kit/bin.cjs generate"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^4.1.1"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "networks/21700000",
+  "networkId": "4410000",
+  "networkCode": "21700000",
+  "displayName": "Example Media",
+  "timeZone": "America/New_York",
+  "currencyCode": "USD",
+  "testNetwork": false
+}

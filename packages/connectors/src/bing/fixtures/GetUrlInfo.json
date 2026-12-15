@@ -1,0 +1,13 @@
+{
+  "d": {
+    "__type": "UrlInfo:#Microsoft.Bing.Webmaster.Api",
+    "AnchorCount": 0,
+    "DiscoveryDate": "/Date(1782630000000)/",
+    "DocumentSize": 209713,
+    "HttpStatus": 0,
+    "IsPage": true,
+    "LastCrawledDate": "/Date(1795381443000)/",
+    "TotalChildUrlCount": 0,
+    "Url": "https://example.com/blog/hello-world"
+  }
+}

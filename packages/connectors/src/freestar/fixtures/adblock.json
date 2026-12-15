@@ -1,0 +1,47 @@
+{
+  "query": {
+    "measures": [
+      "NdrAdBlockRecovery.detected_pageviews",
+      "NdrAdBlockRecovery.recovered_pageviews",
+      "NdrAdBlockRecovery.estimated_recovered_impressions",
+      "NdrAdBlockRecovery.estimated_recovered_revenue",
+      "NdrAdBlockRecovery.detected_users",
+      "NdrAdBlockRecovery.recovered_users",
+      "NdrAdBlockRecovery.pageviews_recovered_percentage"
+    ],
+    "dimensions": ["NdrAdBlockRecovery.record_date"],
+    "timezone": "UTC"
+  },
+  "data": [
+    {
+      "NdrAdBlockRecovery.record_date": "2026-11-28",
+      "NdrAdBlockRecovery.detected_pageviews": 2400,
+      "NdrAdBlockRecovery.recovered_pageviews": 1500,
+      "NdrAdBlockRecovery.estimated_recovered_impressions": 2900,
+      "NdrAdBlockRecovery.estimated_recovered_revenue": 4.125,
+      "NdrAdBlockRecovery.detected_users": 900,
+      "NdrAdBlockRecovery.recovered_users": 610,
+      "NdrAdBlockRecovery.pageviews_recovered_percentage": 62.5
+    },
+    {
+      "NdrAdBlockRecovery.record_date": "2026-11-29 00:00:00",
+      "NdrAdBlockRecovery.detected_pageviews": 10,
+      "NdrAdBlockRecovery.recovered_pageviews": 4,
+      "NdrAdBlockRecovery.estimated_recovered_impressions": 5,
+      "NdrAdBlockRecovery.estimated_recovered_revenue": 0.01,
+      "NdrAdBlockRecovery.detected_users": 7,
+      "NdrAdBlockRecovery.recovered_users": 3,
+      "NdrAdBlockRecovery.pageviews_recovered_percentage": 40
+    },
+    {
+      "NdrAdBlockRecovery.record_date": "2026-11-29",
+      "NdrAdBlockRecovery.detected_pageviews": 20,
+      "NdrAdBlockRecovery.recovered_pageviews": 6,
+      "NdrAdBlockRecovery.estimated_recovered_impressions": 5,
+      "NdrAdBlockRecovery.estimated_recovered_revenue": 0.02,
+      "NdrAdBlockRecovery.detected_users": 9,
+      "NdrAdBlockRecovery.recovered_users": 2,
+      "NdrAdBlockRecovery.pageviews_recovered_percentage": 30
+    }
+  ]
+}

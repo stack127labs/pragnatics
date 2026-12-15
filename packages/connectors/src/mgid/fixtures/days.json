@@ -1,0 +1,25 @@
+[
+  {
+    "date": "2026-11-28",
+    "website": "example.com",
+    "pageViews": 124500,
+    "revenue": 42.15,
+    "viewWithVisibility": 310000,
+    "visibilityRate": 64.5,
+    "adCTR": 0.21,
+    "advCTR": 0.18,
+    "adCPC": 0.042,
+    "adCPM": 0.136,
+    "advCPM": 0.19,
+    "orgClicks": 830,
+    "orgCTR": 0.07,
+    "orgvCTR": 0.11
+  },
+  {
+    "date": "2026-11-29",
+    "website": "example.com",
+    "pageViews": 131200,
+    "revenue": 0.12345678901234567
+  },
+  { "date": "2026-11-30", "website": "example.com", "pageViews": 129000, "revenue": "n/a" }
+]

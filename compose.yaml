@@ -1,0 +1,120 @@
+# Pragnatics with Docker Compose: the server, the sync worker and Postgres.
+# Guide: docs/self-host.md. In short:
+#
+#   cp .env.example .env     then set PRAGNATICS_POSTGRES_PASSWORD, BETTER_AUTH_SECRET,
+#                            PRAGNATICS_SECRET_KEY and PRAGNATICS_PUBLIC_URL in it
+#   PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+#   docker compose logs api  the first-run setup code is in the server's log
+#
+# Settings come from .env next to this file. DATABASE_URL, PRAGNATICS_API_HOST,
+# PRAGNATICS_API_PORT, PRAGNATICS_ANALYTICS_DIR and PRAGNATICS_GEO_DIR are set here, for the
+# containers. Pragnatics' own tag (PRAGNATICS_SCRIPT_PATH, PRAGNATICS_COLLECT_PATH,
+# PRAGNATICS_GEO_DB, PRAGNATICS_MAXMIND_*) is set in .env if you change its defaults.
+
+x-pragnatics: &pragnatics
+  build:
+    context: .
+    # The version the server and the dashboard report (Dockerfile). Build with
+    # PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+    # or they report "dev".
+    args:
+      PRAGNATICS_BUILD_COMMIT: ${PRAGNATICS_BUILD_COMMIT:-}
+  image: pragnatics:local
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment: &pragnatics-env
+    DATABASE_URL: postgres://pragnatics:${PRAGNATICS_POSTGRES_PASSWORD:?Set PRAGNATICS_POSTGRES_PASSWORD in .env (letters and digits only, for example from openssl rand -hex 24)}@postgres:5432/pragnatics
+    PRAGNATICS_ANALYTICS_DIR: /data/analytics
+    # The tag's location database: the worker downloads it, the server reads it.
+    PRAGNATICS_GEO_DIR: /data/geo
+    PRAGNATICS_API_HOST: 0.0.0.0
+    PRAGNATICS_API_PORT: "3100"
+    BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env (openssl rand -base64 32)}
+    PRAGNATICS_SECRET_KEY: ${PRAGNATICS_SECRET_KEY:?Set PRAGNATICS_SECRET_KEY in .env (openssl rand -base64 32)}
+    PRAGNATICS_PUBLIC_URL: ${PRAGNATICS_PUBLIC_URL:-http://localhost:3100}
+    PRAGNATICS_TRUST_PROXY: ${PRAGNATICS_TRUST_PROXY:-none}
+  # The server and the worker share one counting-copy folder and one
+  # location-database folder: these volumes.
+  volumes:
+    - analytics:/data/analytics
+    - geo:/data/geo
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pragnatics
+      POSTGRES_DB: pragnatics
+      POSTGRES_PASSWORD: ${PRAGNATICS_POSTGRES_PASSWORD:?Set PRAGNATICS_POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pragnatics -d pragnatics"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Brings the database up to date, then exits. The server and the worker
+  # start only after it has finished without an error, on every start.
+  migrate:
+    <<: *pragnatics
+    command: ["migrate"]
+    restart: "no"
+    volumes: []
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *pragnatics
+    command: ["api"]
+    ports:
+      # This machine only by default: put a reverse proxy or a tunnel in front
+      # (docs/self-host.md). PRAGNATICS_BIND=0.0.0.0 opens it to the network.
+      - "${PRAGNATICS_BIND:-127.0.0.1}:${PRAGNATICS_PORT:-3100}:3100"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3100/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *pragnatics
+    command: ["worker"]
+    environment:
+      <<: *pragnatics-env
+      PRAGNATICS_WORKER_INTERVAL: ${PRAGNATICS_WORKER_INTERVAL:-300}
+      # Each run waits (up to 2 minutes) until the server answers here.
+      PRAGNATICS_API_HEALTH_URL: http://api:3100/api/health
+    healthcheck:
+      # A run succeeded within the last 30 minutes (a run stops itself after
+      # 13); failing runs are reported in the check's output. See worker-health
+      # in scripts/docker/entrypoint.sh.
+      test: ["CMD", "/app/scripts/docker/entrypoint.sh", "worker-health"]
+      interval: 1m
+      timeout: 5s
+      retries: 3
+      start_period: 20m
+    # The worker starts after the server answers on the same image, so an
+    # older server never reads files a newer worker wrote (chunked parts).
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  analytics:
+  geo:

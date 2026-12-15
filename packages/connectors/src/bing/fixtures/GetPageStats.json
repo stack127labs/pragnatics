@@ -1,0 +1,49 @@
+{
+  "d": [
+    {
+      "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+      "AvgClickPosition": -1,
+      "AvgImpressionPosition": 7,
+      "Clicks": 17,
+      "Date": "/Date(1761264000000)/",
+      "Impressions": 2235,
+      "Query": "https://example.com/running-shoes-guide"
+    },
+    {
+      "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+      "AvgClickPosition": -1,
+      "AvgImpressionPosition": 8,
+      "Clicks": 7,
+      "Date": "/Date(1761264000000)/",
+      "Impressions": 2494,
+      "Query": "https://example.com/boxing-gloves-guide"
+    },
+    {
+      "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+      "AvgClickPosition": -1,
+      "AvgImpressionPosition": 7,
+      "Clicks": 15,
+      "Date": "/Date(1795132800000)/",
+      "Impressions": 423,
+      "Query": "https://example.com/articles/best-fishing-rods"
+    },
+    {
+      "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+      "AvgClickPosition": -1,
+      "AvgImpressionPosition": 6,
+      "Clicks": 15,
+      "Date": "/Date(1795132800000)/",
+      "Impressions": 409,
+      "Query": "https://example.com/articles/fishing-tackle-shop"
+    },
+    {
+      "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+      "AvgClickPosition": -1,
+      "AvgImpressionPosition": 5,
+      "Clicks": 15,
+      "Date": "/Date(1795132800000)/",
+      "Impressions": 322,
+      "Query": "https://example.com/articles/car-care-basics"
+    }
+  ]
+}

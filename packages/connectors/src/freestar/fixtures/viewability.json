@@ -1,0 +1,19 @@
+{
+  "query": {
+    "measures": [
+      "NdrViewability.eligible_impressions",
+      "NdrViewability.measurable_impressions",
+      "NdrViewability.viewable_impressions"
+    ],
+    "dimensions": ["NdrViewability.record_date"],
+    "timezone": "UTC"
+  },
+  "data": [
+    {
+      "NdrViewability.record_date": "2026-11-28",
+      "NdrViewability.eligible_impressions": 45000,
+      "NdrViewability.measurable_impressions": 43000,
+      "NdrViewability.viewable_impressions": 30100
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "d": [
+    {
+      "__type": "Feed:#Microsoft.Bing.Webmaster.Api",
+      "Compressed": false,
+      "FileSize": 0,
+      "LastCrawled": "/Date(1795219457000)/",
+      "Status": "Success",
+      "Submitted": "/Date(1793534826387)/",
+      "Type": "Sitemap",
+      "Url": "https://example.com/sitemaps/moved.xml",
+      "UrlCount": 617
+    },
+    {
+      "__type": "Feed:#Microsoft.Bing.Webmaster.Api",
+      "Compressed": false,
+      "FileSize": 0,
+      "LastCrawled": "/Date(1795237374000)/",
+      "Status": "Success",
+      "Submitted": "/Date(1793534825586)/",
+      "Type": "Sitemap",
+      "Url": "https://example.com/sitemaps/products.xml",
+      "UrlCount": 1540
+    },
+    {
+      "__type": "Feed:#Microsoft.Bing.Webmaster.Api",
+      "Compressed": false,
+      "FileSize": 0,
+      "LastCrawled": "/Date(1795235144000)/",
+      "Status": "Success",
+      "Submitted": "/Date(1793534824607)/",
+      "Type": "Sitemap Index",
+      "Url": "https://example.com/sitemap.xml",
+      "UrlCount": 8970
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+ALTER TABLE "page_group_rules" ADD COLUMN "refresh_hours" integer;--> statement-breakpoint
+ALTER TABLE "page_group_rules" ADD CONSTRAINT "page_group_rules_refresh_hours_check" CHECK ("page_group_rules"."refresh_hours" is null or ("page_group_rules"."kind" = 'sitemap' and "page_group_rules"."refresh_hours" >= 1 and "page_group_rules"."refresh_hours" <= 720));

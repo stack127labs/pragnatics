@@ -1,0 +1,11 @@
+# Never in the image: local settings and secrets, installed packages, builds.
+.env
+.env.*
+!.env.example
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+.git
+.DS_Store
+.pragnatics-build-commit

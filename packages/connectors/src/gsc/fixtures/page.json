@@ -1,0 +1,47 @@
+{
+  "rows": [
+    {
+      "keys": ["https://example.com/"],
+      "clicks": 13,
+      "impressions": 53,
+      "ctr": 0.24528301886792453,
+      "position": 23.132075471698112
+    },
+    {
+      "keys": ["https://example.com/articles"],
+      "clicks": 0,
+      "impressions": 6,
+      "ctr": 0,
+      "position": 1.1666666666666667
+    },
+    {
+      "keys": ["https://example.com/shop"],
+      "clicks": 0,
+      "impressions": 6,
+      "ctr": 0,
+      "position": 1.1666666666666667
+    },
+    {
+      "keys": ["https://example.com/tools"],
+      "clicks": 0,
+      "impressions": 6,
+      "ctr": 0,
+      "position": 1.1666666666666667
+    },
+    {
+      "keys": ["https://example.com/docs"],
+      "clicks": 0,
+      "impressions": 6,
+      "ctr": 0,
+      "position": 1.1666666666666667
+    },
+    {
+      "keys": ["https://www.example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 2
+    }
+  ],
+  "responseAggregationType": "byPage"
+}

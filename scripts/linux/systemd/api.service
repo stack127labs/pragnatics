@@ -1,0 +1,24 @@
+# Pragnatics server: the API, the MCP, sign-in and the dashboard.
+# Template: scripts/linux/install.sh fills in the placeholders.
+[Unit]
+Description=Pragnatics server (API, MCP, sign-in and dashboard)
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=@@USER@@
+Group=@@GROUP@@
+WorkingDirectory=@@APP@@
+EnvironmentFile=@@ENV_FILE@@
+Environment=NODE_OPTIONS=--max-old-space-size=1024
+ExecStart=@@NODE@@ @@APP@@/node_modules/tsx/dist/cli.mjs @@APP@@/apps/api/src/index.ts
+Restart=always
+RestartSec=15
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

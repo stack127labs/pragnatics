@@ -1,0 +1,17 @@
+{
+  "rows": [
+    {
+      "page": "https://example.com/a",
+      "revenue": 10.1,
+      "pageviews": 1500,
+      "visits": 1100
+    },
+    {
+      "page": "https://example.com/b",
+      "revenue": 5.3321,
+      "pageviews": 900,
+      "visits": 700
+    }
+  ],
+  "total_rows": 7
+}

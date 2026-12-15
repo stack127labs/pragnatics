@@ -1,0 +1,28 @@
+{
+  "d": [
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 5,
+      "Date": "/Date(1794960000000)/",
+      "Impressions": 25
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 6,
+      "Date": "/Date(1795046400000)/",
+      "Impressions": 35
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 8,
+      "Date": "/Date(1795132800000)/",
+      "Impressions": 50
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 10,
+      "Date": "/Date(1795219200000)/",
+      "Impressions": 45
+    }
+  ]
+}

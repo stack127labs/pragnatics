@@ -1,0 +1,187 @@
+{
+  "dimensionHeaders": [
+    {
+      "name": "date"
+    },
+    {
+      "name": "pagePath"
+    },
+    {
+      "name": "sessionDefaultChannelGroup"
+    },
+    {
+      "name": "countryId"
+    },
+    {
+      "name": "deviceCategory"
+    }
+  ],
+  "metricHeaders": [
+    {
+      "name": "screenPageViews",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "sessions",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "eventCount",
+      "type": "TYPE_INTEGER"
+    }
+  ],
+  "rows": [
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/trail-running-shoes"
+        },
+        {
+          "value": "Organic Search"
+        },
+        {
+          "value": "US"
+        },
+        {
+          "value": "desktop"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "20"
+        },
+        {
+          "value": "20"
+        },
+        {
+          "value": "70"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/trail-running-shoes"
+        },
+        {
+          "value": "Organic Search"
+        },
+        {
+          "value": "GB"
+        },
+        {
+          "value": "desktop"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "9"
+        },
+        {
+          "value": "6"
+        },
+        {
+          "value": "29"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/volleyball-shoes"
+        },
+        {
+          "value": "Organic Search"
+        },
+        {
+          "value": "US"
+        },
+        {
+          "value": "desktop"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "9"
+        },
+        {
+          "value": "10"
+        },
+        {
+          "value": "32"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/trail-running-shoes"
+        },
+        {
+          "value": "Organic Search"
+        },
+        {
+          "value": "CA"
+        },
+        {
+          "value": "desktop"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "7"
+        },
+        {
+          "value": "8"
+        },
+        {
+          "value": "27"
+        }
+      ]
+    }
+  ],
+  "rowCount": 196,
+  "metadata": {
+    "currencyCode": "USD",
+    "timeZone": "America/New_York"
+  },
+  "propertyQuota": {
+    "tokensPerDay": {
+      "consumed": 1,
+      "remaining": 199694
+    },
+    "tokensPerHour": {
+      "consumed": 1,
+      "remaining": 39998
+    },
+    "concurrentRequests": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "serverErrorsPerProjectPerHour": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "potentiallyThresholdedRequestsPerHour": {
+      "consumed": 0,
+      "remaining": 120
+    },
+    "tokensPerProjectPerHour": {
+      "consumed": 1,
+      "remaining": 13894
+    }
+  },
+  "kind": "analyticsData#runReport"
+}

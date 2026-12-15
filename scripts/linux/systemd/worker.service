@@ -1,0 +1,28 @@
+# Pragnatics sync worker: one run, started every 5 minutes by @@PREFIX@@-worker.timer.
+# Template: scripts/linux/install.sh fills in the placeholders.
+[Unit]
+Description=Pragnatics sync worker (one run)
+# Never before the server: it starts the server if needed, and each run waits
+# for the server to answer (ExecStartPre) before it starts.
+Wants=network-online.target @@PREFIX@@-api.service
+After=network-online.target postgresql.service @@PREFIX@@-api.service
+
+[Service]
+Type=oneshot
+User=@@USER@@
+Group=@@GROUP@@
+WorkingDirectory=@@APP@@
+EnvironmentFile=@@ENV_FILE@@
+Environment=NODE_OPTIONS=--max-old-space-size=512
+# Waits up to 2 minutes for GET /api/health (PRAGNATICS_API_HOST and PRAGNATICS_API_PORT
+# from the settings file); if the server doesn't answer, this run is skipped.
+# An older release without the wait script (installed by going back) runs at once.
+ExecStartPre=/bin/sh -c 'test ! -e "$$1" || exec "$$0" "$$1"' @@NODE@@ @@APP@@/scripts/wait-for-api.mjs
+ExecStart=@@NODE@@ @@APP@@/node_modules/tsx/dist/cli.mjs @@APP@@/apps/worker/src/index.ts
+# The run stops itself after PRAGNATICS_RUN_MINUTES + 3 (13 by default).
+TimeoutStartSec=20min
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Pragnatics server (macOS): the API, the MCP, sign-in and the account pages,
+  on PRAGNATICS_API_HOST:PRAGNATICS_API_PORT (default 127.0.0.1:3100). The Cloudflare
+  tunnel (@@PREFIX@@.pragnatics-tunnel), when installed, makes it reachable at
+  PRAGNATICS_PUBLIC_URL. Runs the deployed copy in ~/.local/share/pragnatics/app,
+  like the worker. KeepAlive restarts it after a crash; it starts again after
+  a reboot at login. This is a template: scripts/macos/install-pragnatics.sh
+  fills in the placeholders and installs the result in ~/Library/LaunchAgents.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>@@PREFIX@@.pragnatics-api</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@@NODE@@</string>
+    <string>@@APP@@/node_modules/tsx/dist/cli.mjs</string>
+    <string>--env-file=@@ENV_FILE@@</string>
+    <string>@@APP@@/apps/api/src/index.ts</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@@APP@@</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@@PATH@@</string>
+    <key>HOME</key>
+    <string>@@HOME@@</string>
+    <key>NODE_OPTIONS</key>
+    <string>--max-old-space-size=1024</string>
+    <key>PRAGNATICS_API_HOST</key>
+    <string>@@API_HOST@@</string>
+    <key>PRAGNATICS_API_PORT</key>
+    <string>@@API_PORT@@</string>
+    <key>PRAGNATICS_TRUST_PROXY</key>
+    <string>@@TRUST_PROXY@@</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <!-- After a crash, wait 15 seconds before starting again. -->
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+  <key>ProcessType</key>
+  <string>Standard</string>
+  <key>StandardOutPath</key>
+  <string>@@LOG_DIR@@/api.log</string>
+  <key>StandardErrorPath</key>
+  <string>@@LOG_DIR@@/api.log</string>
+</dict>
+</plist>

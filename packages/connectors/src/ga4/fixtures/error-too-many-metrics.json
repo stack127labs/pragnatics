@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": 400,
+    "message": "Requests are limited to 10 metrics within a nested request.\n  This request is for 12 metrics.",
+    "status": "INVALID_ARGUMENT"
+  }
+}

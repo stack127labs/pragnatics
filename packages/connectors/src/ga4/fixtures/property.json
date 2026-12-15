@@ -1,0 +1,13 @@
+{
+  "name": "properties/412345678",
+  "parent": "accounts/162115422",
+  "createTime": "2025-09-21T15:49:04.655Z",
+  "updateTime": "2026-02-06T15:09:34.994Z",
+  "displayName": "Example",
+  "industryCategory": "SHOPPING",
+  "timeZone": "America/New_York",
+  "currencyCode": "USD",
+  "serviceLevel": "GOOGLE_ANALYTICS_STANDARD",
+  "account": "accounts/162115422",
+  "propertyType": "PROPERTY_TYPE_ORDINARY"
+}

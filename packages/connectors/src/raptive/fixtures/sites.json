@@ -1,0 +1,16 @@
+{
+  "data": [
+    {
+      "id": "site_123",
+      "name": "Example Site",
+      "status": "Active",
+      "service": "AdThrive",
+      "jw": true,
+      "url": "https://example.com"
+    }
+  ],
+  "meta": {
+    "totalItemCount": 1,
+    "page": { "number": 1, "size": 50, "prev": null, "next": null, "first": 1, "last": 1 }
+  }
+}

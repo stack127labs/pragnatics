@@ -1,0 +1,125 @@
+{
+  "dimensionHeaders": [
+    {
+      "name": "date"
+    },
+    {
+      "name": "pagePath"
+    },
+    {
+      "name": "pageTitle"
+    }
+  ],
+  "metricHeaders": [
+    {
+      "name": "screenPageViews",
+      "type": "TYPE_INTEGER"
+    }
+  ],
+  "rows": [
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/trail-running-shoes"
+        },
+        {
+          "value": "Trail Running Shoes (November 2025) - 12 Top Picks"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "41"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/hiking-boots"
+        },
+        {
+          "value": "Hiking Boots (November 2025) - 6 Top Picks"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "25"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/trail-running-shoes"
+        },
+        {
+          "value": "Trail Running Shoes (November 2025) - 13 Top Picks"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "21"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "20251115"
+        },
+        {
+          "value": "/volleyball-shoes"
+        },
+        {
+          "value": "Volleyball Shoes (November 2025) - 39 Top Picks"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "21"
+        }
+      ]
+    }
+  ],
+  "rowCount": 67,
+  "metadata": {
+    "currencyCode": "USD",
+    "timeZone": "America/New_York"
+  },
+  "propertyQuota": {
+    "tokensPerDay": {
+      "consumed": 1,
+      "remaining": 199698
+    },
+    "tokensPerHour": {
+      "consumed": 1,
+      "remaining": 39698
+    },
+    "concurrentRequests": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "serverErrorsPerProjectPerHour": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "potentiallyThresholdedRequestsPerHour": {
+      "consumed": 0,
+      "remaining": 120
+    },
+    "tokensPerProjectPerHour": {
+      "consumed": 1,
+      "remaining": 13898
+    }
+  },
+  "kind": "analyticsData#runReport"
+}

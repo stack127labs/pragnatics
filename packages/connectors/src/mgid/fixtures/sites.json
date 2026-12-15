@@ -1,0 +1,4 @@
+[
+  { "website": "example.com", "pageViews": 1245000, "revenue": 421.15 },
+  { "website": "other-example.org", "pageViews": 98000, "revenue": 12.8 }
+]

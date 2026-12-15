@@ -1,0 +1,46 @@
+{
+  "meta": {
+    "start_date": "2026-11-28",
+    "end_date": "2026-11-29"
+  },
+  "data": [
+    {
+      "date_et": "2026-11-28",
+      "net_revenue": 41.2731,
+      "non_auction_net_revenue": 1.25,
+      "adjustments": 0,
+      "cpm": 2.31,
+      "sessions": 2100,
+      "monetizable_sessions": 2000,
+      "sessions_rpm": 19.65,
+      "monetizable_sessions_rpm": 20.6,
+      "pageviews": 3300,
+      "paid_impressions": 17800,
+      "filled_impressions": 18000,
+      "viewability": 71.2,
+      "finalized": true
+    },
+    {
+      "date_et": "2026-11-29",
+      "net_revenue": 38.9,
+      "non_auction_net_revenue": 0,
+      "adjustments": -2.5,
+      "cpm": 2.2,
+      "sessions": 0,
+      "monetizable_sessions": 0,
+      "sessions_rpm": null,
+      "monetizable_sessions_rpm": null,
+      "pageviews": 0,
+      "paid_impressions": 17100,
+      "filled_impressions": 17300,
+      "viewability": 70.1,
+      "finalized": false
+    }
+  ],
+  "totals": {
+    "net_revenue": 77.6731,
+    "adjustments": -2.5,
+    "pageviews": 3300,
+    "paid_impressions": 34900
+  }
+}

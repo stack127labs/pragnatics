@@ -1,0 +1,64 @@
+{
+  "d": [
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 1686,
+      "Date": "/Date(1794441600000)/",
+      "Impressions": 61223
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 2011,
+      "Date": "/Date(1794528000000)/",
+      "Impressions": 71951
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 3129,
+      "Date": "/Date(1794614400000)/",
+      "Impressions": 92024
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 2712,
+      "Date": "/Date(1794700800000)/",
+      "Impressions": 82999
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 1862,
+      "Date": "/Date(1794787200000)/",
+      "Impressions": 65777
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 1786,
+      "Date": "/Date(1794873600000)/",
+      "Impressions": 64450
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 1828,
+      "Date": "/Date(1794960000000)/",
+      "Impressions": 72864
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 1862,
+      "Date": "/Date(1795046400000)/",
+      "Impressions": 97143
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 2352,
+      "Date": "/Date(1795132800000)/",
+      "Impressions": 104172
+    },
+    {
+      "__type": "RankAndTrafficStats:#Microsoft.Bing.Webmaster.Api",
+      "Clicks": 2977,
+      "Date": "/Date(1795219200000)/",
+      "Impressions": 112866
+    }
+  ]
+}

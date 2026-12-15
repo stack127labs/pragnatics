@@ -1,0 +1,117 @@
+{
+  "rows": [
+    {
+      "keys": ["example", "https://example.com/"],
+      "clicks": 9,
+      "impressions": 19,
+      "ctr": 0.47368421052631576,
+      "position": 1
+    },
+    {
+      "keys": ["123 sneakers", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 2,
+      "ctr": 0,
+      "position": 55
+    },
+    {
+      "keys": ["example", "https://example.com/articles"],
+      "clicks": 0,
+      "impressions": 3,
+      "ctr": 0,
+      "position": 1
+    },
+    {
+      "keys": ["example", "https://example.com/shop"],
+      "clicks": 0,
+      "impressions": 3,
+      "ctr": 0,
+      "position": 1
+    },
+    {
+      "keys": ["example", "https://example.com/tools"],
+      "clicks": 0,
+      "impressions": 3,
+      "ctr": 0,
+      "position": 1
+    },
+    {
+      "keys": ["example", "https://example.com/docs"],
+      "clicks": 0,
+      "impressions": 3,
+      "ctr": 0,
+      "position": 1
+    },
+    {
+      "keys": ["example", "https://www.example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 2
+    },
+    {
+      "keys": ["trail shoes", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 82
+    },
+    {
+      "keys": ["shoe size code", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 80
+    },
+    {
+      "keys": ["size for shoes", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 75
+    },
+    {
+      "keys": ["size numbers for shoes", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 2,
+      "ctr": 0,
+      "position": 66.5
+    },
+    {
+      "keys": ["shoe size", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 63
+    },
+    {
+      "keys": ["sizes for shoes", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 69
+    },
+    {
+      "keys": ["shoe sizes", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 2,
+      "ctr": 0,
+      "position": 66
+    },
+    {
+      "keys": ["shoe store", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 37
+    },
+    {
+      "keys": ["shoe size chart", "https://example.com/"],
+      "clicks": 0,
+      "impressions": 1,
+      "ctr": 0,
+      "position": 77
+    }
+  ],
+  "responseAggregationType": "byPage"
+}

@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "pageUrl": "https://example.com/posts/how-to",
+      "siteUrl": "https://example.com",
+      "impressions": 23500,
+      "earnings": 82.12,
+      "pageviews": 9100,
+      "pageviewsPercent": 12.4,
+      "rpm": 9.02,
+      "viewability": { "value": 0.71 },
+      "cpm": { "value": 3.31, "score": 74 },
+      "impressionsPerPageview": { "value": 2.71, "score": 60 },
+      "modifiedDate": "2026-01-20",
+      "author": "Jane Creator"
+    }
+  ],
+  "meta": {
+    "recordCount": 1,
+    "page": { "number": 1, "size": 500, "prev": null, "next": null, "first": 1, "last": 1 }
+  }
+}

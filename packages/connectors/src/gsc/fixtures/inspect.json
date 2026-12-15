@@ -1,0 +1,20 @@
+{
+  "inspectionResult": {
+    "inspectionResultLink": "https://search.google.com/search-console/inspect?resource_id=sc-domain:example.com&id=vvZqhn1ozH9oA5zX1vwCTA&utm_medium=link&utm_source=api",
+    "indexStatusResult": {
+      "verdict": "PASS",
+      "coverageState": "Submitted and indexed",
+      "robotsTxtState": "ALLOWED",
+      "indexingState": "INDEXING_ALLOWED",
+      "lastCrawlTime": "2026-11-24T00:32:36Z",
+      "pageFetchState": "SUCCESSFUL",
+      "googleCanonical": "https://example.com/",
+      "userCanonical": "https://example.com/",
+      "referringUrls": ["https://example.com/sitemap.xml", "https://example.netlify.app/"],
+      "crawledAs": "MOBILE"
+    },
+    "mobileUsabilityResult": {
+      "verdict": "VERDICT_UNSPECIFIED"
+    }
+  }
+}

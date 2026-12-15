@@ -1,0 +1,52 @@
+# AGENTS.md — Pragnatics
+
+Contributor and coding-agent guidelines for the Pragnatics repository.
+
+## Core rule: build for every self-hoster
+
+- Design, fix and test everything for any site, traffic volume, time zone and combination of connectors. Never hardcode assumptions for one site or time zone.
+- Never put real site names, real user data, or secrets in code, tests, docs or screenshots. Use neutral examples (`example.com`, `"Example Site"`, `"Guides"`).
+
+## What Pragnatics is
+
+- **Pragnatics** is the product name (use in UI, docs and messages). Code uses lowercase `pragnatics` (npm scope `@pragnatics/*`, env vars `PRAGNATICS_*`).
+- Self-hosted open-source analytics bringing website traffic, search performance, crawling/indexing, ad revenue and GitHub repository stats into one PostgreSQL + DuckDB server, with a web dashboard, HTTP API, CLI and MCP server.
+- **Connectors:** Umami (self-hosted and Cloud), Google Analytics 4 (Data API + optional BigQuery export), Pragnatics' own tag (`/p.js`), Google Search Console, Bing Webmaster Tools, ad networks (AdSense, Mediavine, Ezoic, Raptive, Google Ad Manager, MGID, Sovrn, Freestar), and GitHub (separate project type).
+
+## Product rules
+
+- **Exact or honest.** Prefer exact numbers. When a number cannot be exact (for example GA4 multi-day unique visitors without BigQuery), label it plainly (`≥` / "at least …") with a short explanation. Never show `"vs 0"` when there is no earlier data, never mix incompatible currencies, and never inflate site RPM on incomplete days.
+- **Short, plain UI messages.** Use one or two plain sentences a non-technical site owner understands. Keep technical details behind a disclosure or in API/MCP metadata.
+- **Every connector, every setup.** Consider tag-only, Umami-only, GA4-only (with and without BigQuery), search-only, ad-only (same and mixed currency), and mixed projects across different time zones, with and without page groups.
+- **Controls never move.** Repeatedly clicked controls keep fixed positions across loading, empty and error states.
+- **Never sum overlapping traffic connectors** (Umami + GA4 + Pragnatics tag). Show them side by side. Google + Bing clicks (with clear date windows) and ad networks in the same currency may be combined.
+- **Privacy first.** No tracking cookies or persistent IDs in `/p.js`, no IPs stored, no external asset requests at view time (fonts and icons are bundled).
+- Follow [docs/brand-and-design.md](docs/brand-and-design.md) for UI changes (light and dark themes, mobile and desktop).
+
+## Repository layout
+
+- `apps/web` — React dashboard (`@pragnatics/web`)
+- `apps/api` — HTTP API, MCP server, and tag collector (`/p.js`, `/api/p`)
+- `apps/worker` — scheduled sync worker
+- `apps/cli` — command-line tool
+- `packages/connectors` — outside service clients
+- `packages/sync` — sync engine, page rules, setup and connector settings
+- `packages/stats` — overview, charts, top lists, groups and page reports
+- `packages/analytics` — DuckDB counting copy
+- `packages/db` — PostgreSQL schema and migrations
+- `packages/core` — shared page keys, ingestion and tag logic
+- `packages/site-reader` — polite sitemap, crawling and page checks
+- `packages/tracker` — browser tag script (`/p.js`)
+- `testing/e2e` — real-browser end-to-end tests (`pnpm test:e2e`)
+- `docs/` — [self-host.md](docs/self-host.md), [api.md](docs/api.md), [script-tracker.md](docs/script-tracker.md), [brand-and-design.md](docs/brand-and-design.md). Keep docs accurate when behaviour changes.
+
+## Safety and testing rules
+
+- **Never read, print, edit or commit `.env` files or secrets.** Never pass secrets on a command line.
+- **Never run destructive tests against a non-test database.** Use a disposable database whose name contains `test` or `e2e` (for example `pragnatics_test`), migrated with `cd packages/db && DATABASE_URL=postgres:///<db> node --import tsx scripts/migrate.ts`.
+- No real network calls in unit/integration tests.
+- Run database test suites serially per package:
+  `TEST_DATABASE_URL=postgres:///<db> pnpm --filter <pkg> exec vitest run --no-file-parallelism`
+- Run real-browser E2E tests against a migrated disposable test database after building the web app:
+  `pnpm --filter @pragnatics/web build && TEST_DATABASE_URL=postgres:///<db> pnpm test:e2e`
+- Before finishing any change, run `pnpm lint`, `pnpm typecheck`, and the affected test suites.

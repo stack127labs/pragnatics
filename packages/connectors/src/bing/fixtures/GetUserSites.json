@@ -1,0 +1,11 @@
+{
+  "d": [
+    {
+      "__type": "Site:#Microsoft.Bing.Webmaster.Api",
+      "AuthenticationCode": "00000000000000000000000000000000",
+      "DnsVerificationCode": "00000000000000000000000000000000.example.com",
+      "IsVerified": true,
+      "Url": "https://example.com/"
+    }
+  ]
+}

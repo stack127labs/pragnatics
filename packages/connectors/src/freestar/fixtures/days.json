@@ -1,0 +1,57 @@
+{
+  "query": {
+    "measures": [
+      "NdrWebCombinedWithPageviews.net_revenue",
+      "NdrWebCombinedWithPageviews.impressions",
+      "NdrWebCombinedWithPageviews.pageviews",
+      "NdrWebCombinedWithPageviews.sessions",
+      "NdrWebCombinedWithPageviews.fill_rate"
+    ],
+    "dimensions": ["NdrWebCombinedWithPageviews.record_date"],
+    "timeDimensions": [
+      {
+        "dimension": "NdrWebCombinedWithPageviews.record_date",
+        "dateRange": ["2026-11-28T00:00:00.000", "2026-11-29T23:59:59.999"]
+      }
+    ],
+    "timezone": "UTC",
+    "order": [],
+    "filters": []
+  },
+  "data": [
+    {
+      "NdrWebCombinedWithPageviews.record_date": "2026-11-28T00:00:00.000",
+      "NdrWebCombinedWithPageviews.net_revenue": 123.45,
+      "NdrWebCombinedWithPageviews.impressions": 45120,
+      "NdrWebCombinedWithPageviews.pageviews": 20100,
+      "NdrWebCombinedWithPageviews.sessions": 11800,
+      "NdrWebCombinedWithPageviews.fill_rate": 0.74
+    },
+    {
+      "NdrWebCombinedWithPageviews.record_date": "2026-11-29T00:00:00.000",
+      "NdrWebCombinedWithPageviews.net_revenue": 1e-13,
+      "NdrWebCombinedWithPageviews.impressions": 0,
+      "NdrWebCombinedWithPageviews.pageviews": 3,
+      "NdrWebCombinedWithPageviews.sessions": 2
+    }
+  ],
+  "lastRefreshTime": "2026-12-04T09:00:00.000Z",
+  "annotation": {
+    "measures": {
+      "NdrWebCombinedWithPageviews.net_revenue": {
+        "title": "Web Combined With Pageviews Net Revenue",
+        "shortTitle": "Net Revenue",
+        "type": "number",
+        "format": "currency"
+      }
+    },
+    "dimensions": {},
+    "segments": {},
+    "timeDimensions": {}
+  },
+  "dataSource": "default",
+  "dbType": "bigquery",
+  "extDbType": "cubestore",
+  "external": false,
+  "slowQuery": false
+}

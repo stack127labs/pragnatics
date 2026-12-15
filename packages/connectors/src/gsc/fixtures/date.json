@@ -1,0 +1,71 @@
+{
+  "rows": [
+    {
+      "keys": ["2026-11-15"],
+      "clicks": 13,
+      "impressions": 53,
+      "ctr": 0.24528301886792453,
+      "position": 23.132075471698112
+    },
+    {
+      "keys": ["2026-11-16"],
+      "clicks": 11,
+      "impressions": 40,
+      "ctr": 0.275,
+      "position": 28.4
+    },
+    {
+      "keys": ["2026-11-17"],
+      "clicks": 14,
+      "impressions": 64,
+      "ctr": 0.21875,
+      "position": 26.34375
+    },
+    {
+      "keys": ["2026-11-18"],
+      "clicks": 9,
+      "impressions": 39,
+      "ctr": 0.23076923076923078,
+      "position": 34.333333333333336
+    },
+    {
+      "keys": ["2026-11-19"],
+      "clicks": 15,
+      "impressions": 61,
+      "ctr": 0.2459016393442623,
+      "position": 25.918032786885245
+    },
+    {
+      "keys": ["2026-11-20"],
+      "clicks": 8,
+      "impressions": 37,
+      "ctr": 0.21621621621621623,
+      "position": 32.567567567567565
+    },
+    {
+      "keys": ["2026-11-21"],
+      "clicks": 19,
+      "impressions": 100,
+      "ctr": 0.19,
+      "position": 38.01
+    },
+    {
+      "keys": ["2026-11-22"],
+      "clicks": 18,
+      "impressions": 88,
+      "ctr": 0.20454545454545456,
+      "position": 33.31818181818182
+    },
+    {
+      "keys": ["2026-11-23"],
+      "clicks": 4,
+      "impressions": 52,
+      "ctr": 0.07692307692307693,
+      "position": 39.98076923076923
+    }
+  ],
+  "responseAggregationType": "byProperty",
+  "metadata": {
+    "firstIncompleteDate": "2026-11-23"
+  }
+}

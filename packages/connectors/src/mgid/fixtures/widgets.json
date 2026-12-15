@@ -1,0 +1,54 @@
+[
+  {
+    "date": "2026-11-28",
+    "domain": "example.com",
+    "adRequests": 52000,
+    "impressions": 310500,
+    "clicks": 640,
+    "videoImpressions": 1200,
+    "cpm": 0.135,
+    "eCpm": 0.14,
+    "cpc": 0.065,
+    "ctr": 0.21,
+    "visibilityRate": 64.1
+  },
+  {
+    "date": "2026-11-29",
+    "domain": "example.com",
+    "adRequests": 30000,
+    "impressions": 200000,
+    "clicks": 300,
+    "videoImpressions": 500,
+    "cpm": 0.12,
+    "eCpm": 0.13,
+    "cpc": 0.07,
+    "ctr": 0.15,
+    "visibilityRate": 60
+  },
+  {
+    "date": "2026-11-29",
+    "domain": "www.example.com",
+    "adRequests": 1000,
+    "impressions": 5000,
+    "clicks": 10,
+    "videoImpressions": 0,
+    "cpm": 0.5,
+    "eCpm": 0.5,
+    "cpc": 0.1,
+    "ctr": 0.2,
+    "visibilityRate": 70
+  },
+  {
+    "date": "2026-11-28",
+    "domain": "other-example.org",
+    "adRequests": 999,
+    "impressions": 999,
+    "clicks": 9,
+    "videoImpressions": 9,
+    "cpm": 9,
+    "eCpm": 9,
+    "cpc": 9,
+    "ctr": 9,
+    "visibilityRate": 9
+  }
+]

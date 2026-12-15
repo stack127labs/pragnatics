@@ -1,0 +1,141 @@
+{
+  "dimensionHeaders": [
+    {
+      "name": "isoYearIsoWeek"
+    }
+  ],
+  "metricHeaders": [
+    {
+      "name": "activeUsers",
+      "type": "TYPE_INTEGER"
+    },
+    {
+      "name": "totalUsers",
+      "type": "TYPE_INTEGER"
+    }
+  ],
+  "rows": [
+    {
+      "dimensionValues": [
+        {
+          "value": "202549"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "1366"
+        },
+        {
+          "value": "1382"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "202548"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "878"
+        },
+        {
+          "value": "893"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "202546"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "872"
+        },
+        {
+          "value": "875"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "202547"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "673"
+        },
+        {
+          "value": "682"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "202545"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "261"
+        },
+        {
+          "value": "261"
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "value": "202544"
+        }
+      ],
+      "metricValues": [
+        {
+          "value": "215"
+        },
+        {
+          "value": "215"
+        }
+      ]
+    }
+  ],
+  "rowCount": 6,
+  "metadata": {
+    "currencyCode": "USD",
+    "timeZone": "America/New_York"
+  },
+  "propertyQuota": {
+    "tokensPerDay": {
+      "consumed": 1,
+      "remaining": 199797
+    },
+    "tokensPerHour": {
+      "consumed": 1,
+      "remaining": 39797
+    },
+    "concurrentRequests": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "serverErrorsPerProjectPerHour": {
+      "consumed": 0,
+      "remaining": 10
+    },
+    "potentiallyThresholdedRequestsPerHour": {
+      "consumed": 0,
+      "remaining": 120
+    },
+    "tokensPerProjectPerHour": {
+      "consumed": 1,
+      "remaining": 13997
+    }
+  },
+  "kind": "analyticsData#runReport"
+}

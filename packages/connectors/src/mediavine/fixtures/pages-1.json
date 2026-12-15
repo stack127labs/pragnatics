@@ -1,0 +1,21 @@
+{
+  "meta": { "start_date": "2026-11-28", "end_date": "2026-11-28" },
+  "data": [
+    {
+      "site_id": 9367,
+      "path": "/recipes/weeknight-pasta/",
+      "cpm": 2.6,
+      "fillrate": 98.1,
+      "pageviews": 1200,
+      "monetizable_pageviews": 1150,
+      "paid_impressions": 7000,
+      "filled_impressions": 7100,
+      "net_revenue": 18.2,
+      "pageviews_rpm": 15.17,
+      "monetizable_pageviews_rpm": 15.83,
+      "viewability": 72,
+      "finalized": true
+    }
+  ],
+  "pagination": { "next_cursor": "c2", "has_more": true }
+}

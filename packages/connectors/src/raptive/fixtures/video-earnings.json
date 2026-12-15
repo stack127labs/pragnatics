@@ -1,0 +1,21 @@
+{
+  "data": [
+    {
+      "date": "2026-11-28",
+      "startDate": "2026-11-28",
+      "endDate": "2026-11-28",
+      "earnings": 12.75,
+      "ippv": 0.42
+    },
+    {
+      "date": "2026-11-29",
+      "startDate": "2026-11-29",
+      "endDate": "2026-11-29",
+      "earnings": 10.5,
+      "ippv": "n/a"
+    }
+  ],
+  "videoPlayerBreakdown": [
+    { "playerType": "sticky", "playerCategory": "outstream", "earnings": 23.25 }
+  ]
+}

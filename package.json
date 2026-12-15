@@ -1,0 +1,44 @@
+{
+  "name": "pragnatics",
+  "private": true,
+  "author": "stack127",
+  "homepage": "https://stack127.com/pragnatics",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stack127labs/pragnatics.git"
+  },
+  "bugs": {
+    "url": "https://github.com/stack127labs/pragnatics/issues"
+  },
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:e2e": "vitest run --config testing/e2e/vitest.config.ts",
+    "test:watch": "vitest",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "db:check": "pnpm --filter @pragnatics/db db:check",
+    "db:generate": "pnpm --filter @pragnatics/db db:generate",
+    "db:migrate": "pnpm --filter @pragnatics/db db:migrate",
+    "cli": "pnpm --filter @pragnatics/cli start",
+    "worker": "pnpm --filter @pragnatics/worker start",
+    "api": "pnpm --filter @pragnatics/api start",
+    "db:rehearse": "pnpm --filter @pragnatics/cli db:rehearse"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "@types/node": "^22.20.5",
+    "kysely": "0.29.9",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

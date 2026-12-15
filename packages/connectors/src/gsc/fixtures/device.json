@@ -1,0 +1,26 @@
+{
+  "rows": [
+    {
+      "keys": ["DESKTOP"],
+      "clicks": 10,
+      "impressions": 42,
+      "ctr": 0.23809523809523808,
+      "position": 28.5
+    },
+    {
+      "keys": ["MOBILE"],
+      "clicks": 2,
+      "impressions": 10,
+      "ctr": 0.2,
+      "position": 2.8
+    },
+    {
+      "keys": ["TABLET"],
+      "clicks": 1,
+      "impressions": 1,
+      "ctr": 1,
+      "position": 1
+    }
+  ],
+  "responseAggregationType": "byProperty"
+}

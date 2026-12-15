@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": 400,
+    "message": "Request for WEB_MULTIMODAL cannot be grouped by query",
+    "errors": [
+      {
+        "message": "Request for WEB_MULTIMODAL cannot be grouped by query",
+        "domain": "global",
+        "reason": "badRequest"
+      }
+    ],
+    "status": "INVALID_ARGUMENT"
+  }
+}

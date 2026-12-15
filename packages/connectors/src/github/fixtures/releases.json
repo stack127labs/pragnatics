@@ -1,0 +1,47 @@
+[
+  {
+    "id": 430788799,
+    "tag_name": "v0.2.2",
+    "name": "Example Repo v0.2.2",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-11-01T18:52:36Z",
+    "published_at": "2026-11-01T18:56:46Z",
+    "author": {
+      "login": "example-user",
+      "id": 72483178,
+      "type": "User"
+    },
+    "assets": []
+  },
+  {
+    "id": 424344826,
+    "tag_name": "v0.2.1",
+    "name": "Example Repo v0.2.1",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-10-26T14:13:38Z",
+    "published_at": "2026-10-26T14:21:43Z",
+    "author": {
+      "login": "example-user",
+      "id": 72483178,
+      "type": "User"
+    },
+    "assets": []
+  },
+  {
+    "id": 332067119,
+    "tag_name": "v0.2.0",
+    "name": "Example Repo v0.2.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-05-31T05:07:01Z",
+    "published_at": "2026-05-31T05:08:04Z",
+    "author": {
+      "login": "example-user",
+      "id": 72483178,
+      "type": "User"
+    },
+    "assets": []
+  }
+]

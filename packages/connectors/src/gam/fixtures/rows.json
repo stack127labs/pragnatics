@@ -1,0 +1,518 @@
+{
+  "rows": [
+    {
+      "dimensionValues": [
+        {
+          "stringValue": "2026-11-28"
+        }
+      ],
+      "metricValueGroups": [
+        {
+          "primaryValues": [
+            {
+              "doubleValue": 41.2731
+            },
+            {
+              "intValue": "15230"
+            },
+            {
+              "intValue": "41"
+            },
+            {
+              "intValue": "20000"
+            },
+            {
+              "intValue": "16000"
+            },
+            {
+              "intValue": "4000"
+            },
+            {
+              "intValue": "4000"
+            },
+            {
+              "intValue": "16500"
+            },
+            {
+              "intValue": "15000"
+            },
+            {
+              "intValue": "14000"
+            },
+            {
+              "intValue": "9800"
+            },
+            {
+              "doubleValue": 39.5
+            },
+            {
+              "doubleValue": 40.1
+            },
+            {
+              "doubleValue": 12.75
+            },
+            {
+              "intValue": "1101"
+            },
+            {
+              "doubleValue": 12.15
+            },
+            {
+              "intValue": "1301"
+            },
+            {
+              "intValue": "1401"
+            },
+            {
+              "intValue": "1501"
+            },
+            {
+              "doubleValue": 16.15
+            },
+            {
+              "intValue": "1701"
+            },
+            {
+              "intValue": "1801"
+            },
+            {
+              "doubleValue": 19.15
+            },
+            {
+              "intValue": "2001"
+            },
+            {
+              "intValue": "2101"
+            },
+            {
+              "intValue": "2201"
+            },
+            {
+              "intValue": "2301"
+            },
+            {
+              "intValue": "2401"
+            },
+            {
+              "intValue": "2501"
+            },
+            {
+              "intValue": "2601"
+            },
+            {
+              "intValue": "2701"
+            },
+            {
+              "intValue": "2801"
+            },
+            {
+              "intValue": "2901"
+            },
+            {
+              "intValue": "3001"
+            },
+            {
+              "intValue": "3101"
+            },
+            {
+              "intValue": "3201"
+            },
+            {
+              "intValue": "3301"
+            },
+            {
+              "intValue": "3401"
+            },
+            {
+              "doubleValue": 35.15
+            },
+            {
+              "doubleValue": 36.15
+            },
+            {
+              "doubleValue": 37.15
+            },
+            {
+              "doubleValue": 38.15
+            },
+            {
+              "intValue": "3901"
+            },
+            {
+              "intValue": "4001"
+            },
+            {
+              "intValue": "4101"
+            },
+            {
+              "intValue": "4201"
+            },
+            {
+              "intValue": "4301"
+            },
+            {
+              "intValue": "4401"
+            },
+            {
+              "intValue": "4501"
+            },
+            {
+              "intValue": "4601"
+            },
+            {
+              "intValue": "4701"
+            },
+            {
+              "doubleValue": 48.15
+            },
+            {
+              "intValue": "4901"
+            },
+            {
+              "intValue": "5001"
+            },
+            {
+              "intValue": "5101"
+            },
+            {
+              "intValue": "5201"
+            },
+            {
+              "doubleValue": 53.15
+            },
+            {
+              "doubleValue": 54.15
+            },
+            {
+              "doubleValue": 55.15
+            },
+            {
+              "doubleValue": 56.15
+            },
+            {
+              "doubleValue": 57.15
+            },
+            {
+              "doubleValue": 58.15
+            },
+            {
+              "doubleValue": 59.15
+            },
+            {
+              "doubleValue": 60.15
+            },
+            {
+              "doubleValue": 61.15
+            },
+            {
+              "doubleValue": 62.15
+            },
+            {
+              "intValue": "6100"
+            },
+            {
+              "intValue": "900"
+            },
+            {
+              "doubleValue": 1200.5
+            },
+            {
+              "doubleValue": 3000
+            },
+            {
+              "intValue": "0"
+            },
+            {
+              "intValue": "0"
+            },
+            {
+              "intValue": "0"
+            },
+            {
+              "doubleValue": 0
+            },
+            {
+              "doubleValue": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "intValue": "20261129"
+        }
+      ],
+      "metricValueGroups": [
+        {
+          "primaryValues": [
+            {
+              "doubleValue": 0.12345678901234567
+            },
+            {
+              "intValue": "12010"
+            },
+            {
+              "intValue": "0"
+            },
+            {
+              "intValue": "15000"
+            },
+            {
+              "intValue": "12500"
+            },
+            {
+              "intValue": "2500"
+            },
+            {
+              "intValue": "2500"
+            },
+            {
+              "intValue": "12600"
+            },
+            {
+              "intValue": "11800"
+            },
+            {
+              "intValue": "11000"
+            },
+            {
+              "intValue": "7000"
+            },
+            {
+              "doubleValue": 0.1
+            },
+            {
+              "doubleValue": 0.12
+            },
+            {
+              "doubleValue": 9.5
+            },
+            {
+              "intValue": "1102"
+            },
+            {
+              "doubleValue": 12.25
+            },
+            {
+              "intValue": "1302"
+            },
+            {
+              "intValue": "1402"
+            },
+            {
+              "intValue": "1502"
+            },
+            {
+              "doubleValue": 16.25
+            },
+            {
+              "intValue": "1702"
+            },
+            {
+              "intValue": "1802"
+            },
+            {
+              "doubleValue": 19.25
+            },
+            {
+              "intValue": "2002"
+            },
+            {
+              "intValue": "2102"
+            },
+            {
+              "intValue": "2202"
+            },
+            {
+              "intValue": "2302"
+            },
+            {
+              "intValue": "2402"
+            },
+            {
+              "intValue": "2502"
+            },
+            {
+              "intValue": "2602"
+            },
+            {
+              "intValue": "2702"
+            },
+            {
+              "intValue": "2802"
+            },
+            {
+              "intValue": "2902"
+            },
+            {
+              "intValue": "3002"
+            },
+            {
+              "intValue": "3102"
+            },
+            {
+              "intValue": "3202"
+            },
+            {
+              "intValue": "3302"
+            },
+            {
+              "intValue": "3402"
+            },
+            {
+              "doubleValue": 35.25
+            },
+            {
+              "doubleValue": 36.25
+            },
+            {
+              "doubleValue": 37.25
+            },
+            {
+              "doubleValue": 38.25
+            },
+            {
+              "intValue": "3902"
+            },
+            {
+              "intValue": "4002"
+            },
+            {
+              "intValue": "4102"
+            },
+            {
+              "intValue": "4202"
+            },
+            {
+              "intValue": "4302"
+            },
+            {
+              "intValue": "4402"
+            },
+            {
+              "intValue": "4502"
+            },
+            {
+              "intValue": "4602"
+            },
+            {
+              "intValue": "4702"
+            },
+            {
+              "doubleValue": 48.25
+            },
+            {
+              "intValue": "4902"
+            },
+            {
+              "intValue": "5002"
+            },
+            {
+              "intValue": "5102"
+            },
+            {
+              "intValue": "5202"
+            },
+            {
+              "doubleValue": 53.25
+            },
+            {
+              "doubleValue": 54.25
+            },
+            {
+              "doubleValue": 55.25
+            },
+            {
+              "doubleValue": 56.25
+            },
+            {
+              "doubleValue": 57.25
+            },
+            {
+              "doubleValue": 58.25
+            },
+            {
+              "doubleValue": 59.25
+            },
+            {
+              "doubleValue": 60.25
+            },
+            {
+              "doubleValue": 61.25
+            },
+            {
+              "doubleValue": 62.25
+            },
+            {
+              "intValue": "0"
+            },
+            {
+              "intValue": "850"
+            },
+            {
+              "doubleValue": 1100
+            },
+            {
+              "doubleValue": 2800
+            },
+            {
+              "intValue": "0"
+            },
+            {
+              "intValue": "0"
+            },
+            {
+              "intValue": "0"
+            },
+            {
+              "doubleValue": 0
+            },
+            {
+              "doubleValue": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dimensionValues": [
+        {
+          "stringValue": "2026-11-30"
+        }
+      ],
+      "metricValueGroups": [
+        {
+          "primaryValues": [
+            {
+              "intValue": "38"
+            },
+            {
+              "intValue": "11000"
+            },
+            {
+              "intValue": "12"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "runTime": "2026-12-04T10:00:00Z",
+  "dateRanges": [
+    {
+      "startDate": {
+        "year": 2026,
+        "month": 11,
+        "day": 28
+      },
+      "endDate": {
+        "year": 2026,
+        "month": 11,
+        "day": 30
+      }
+    }
+  ],
+  "totalRowCount": 3
+}

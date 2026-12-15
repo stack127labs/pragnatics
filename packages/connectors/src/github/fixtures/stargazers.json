@@ -1,0 +1,42 @@
+[
+  {
+    "starred_at": "2026-05-22T05:07:18Z",
+    "user": {
+      "login": "example-user",
+      "id": 72483178,
+      "type": "User"
+    }
+  },
+  {
+    "starred_at": "2026-05-27T08:25:38Z",
+    "user": {
+      "login": "ajo-alex",
+      "id": 67946056,
+      "type": "User"
+    }
+  },
+  {
+    "starred_at": "2026-05-27T14:05:35Z",
+    "user": {
+      "login": "alex2loop",
+      "id": 1769088,
+      "type": "User"
+    }
+  },
+  {
+    "starred_at": "2026-05-27T15:47:50Z",
+    "user": {
+      "login": "TenSpy-ai",
+      "id": 124025661,
+      "type": "User"
+    }
+  },
+  {
+    "starred_at": "2026-05-27T16:49:07Z",
+    "user": {
+      "login": "fork-one",
+      "id": 6233142,
+      "type": "User"
+    }
+  }
+]

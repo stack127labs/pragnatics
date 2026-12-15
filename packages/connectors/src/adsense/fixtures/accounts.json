@@ -1,0 +1,13 @@
+{
+  "accounts": [
+    {
+      "name": "accounts/pub-1234567890123456",
+      "displayName": "Example Publisher",
+      "premium": false,
+      "timeZone": { "id": "America/New_York", "version": "" },
+      "createTime": "2021-03-01T10:00:00Z",
+      "pendingTasks": [],
+      "state": "READY"
+    }
+  ]
+}

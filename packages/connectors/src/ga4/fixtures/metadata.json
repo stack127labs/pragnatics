@@ -1,0 +1,108 @@
+{
+  "dimensions": [
+    {
+      "apiName": "countryId",
+      "uiName": "Country ID",
+      "description": "The geographic ID of the country from which the user activity originated, derived from their IP address. Formatted according to ISO 3166-1 alpha-2 standard.",
+      "deprecatedApiNames": ["countryIsoCode"],
+      "category": "Geography"
+    },
+    {
+      "apiName": "date",
+      "uiName": "Date",
+      "description": "The date of the event, formatted as YYYYMMDD.",
+      "category": "Time"
+    },
+    {
+      "apiName": "deviceCategory",
+      "uiName": "Device category",
+      "description": "The type of device: Desktop, Tablet, or Mobile.",
+      "category": "Platform / Device"
+    },
+    {
+      "apiName": "pagePath",
+      "uiName": "Page path",
+      "description": "The portion of the URL between the hostname and query string for web pages visited; for example, the pagePath portion of `https://www.example.com/store/contact-us?query_string=true` is `/store/contact-us`.",
+      "category": "Page / Screen"
+    }
+  ],
+  "metrics": [
+    {
+      "apiName": "activeUsers",
+      "uiName": "Active users",
+      "description": "The number of distinct users who visited your site or app.",
+      "type": "TYPE_INTEGER",
+      "category": "User"
+    },
+    {
+      "apiName": "screenPageViews",
+      "uiName": "Views",
+      "description": "The number of app screens or web pages your users viewed. Repeated views of a single page or screen are counted. (screen_view + page_view events).",
+      "type": "TYPE_INTEGER",
+      "category": "Page / Screen"
+    },
+    {
+      "apiName": "sessions",
+      "uiName": "Sessions",
+      "description": "The number of sessions that began on your site or app (event triggered: session_start).",
+      "type": "TYPE_INTEGER",
+      "category": "Session"
+    },
+    {
+      "apiName": "keyEvents:ad_click",
+      "uiName": "Key event count for ad_click",
+      "description": "The count of a specific key event.",
+      "deprecatedApiNames": ["conversions:ad_click"],
+      "type": "TYPE_INTEGER",
+      "category": "Event"
+    }
+  ],
+  "name": "properties/412345678/metadata",
+  "comparisons": [
+    {
+      "apiName": "comparisons/allUsers",
+      "uiName": "All Users",
+      "description": "Includes all your data."
+    },
+    {
+      "apiName": "comparisons/directTraffic",
+      "uiName": "Direct traffic",
+      "description": "Sessions acquired directly."
+    },
+    {
+      "apiName": "comparisons/emailSmsAndPushNotificationsTraffic",
+      "uiName": "Email, SMS & push notifications traffic",
+      "description": "Sessions acquired via emails, SMS or push notifications."
+    },
+    {
+      "apiName": "comparisons/mobileTraffic",
+      "uiName": "Mobile traffic",
+      "description": "Traffic on mobile phones."
+    },
+    {
+      "apiName": "comparisons/organicTraffic",
+      "uiName": "Organic traffic",
+      "description": "Sessions acquired via organic channels."
+    },
+    {
+      "apiName": "comparisons/paidTraffic",
+      "uiName": "Paid traffic",
+      "description": "Sessions acquired via paid channels."
+    },
+    {
+      "apiName": "comparisons/referralAndAffiliatesTraffic",
+      "uiName": "Referral & affiliates traffic",
+      "description": "Sessions acquired via referrals or affiliates."
+    },
+    {
+      "apiName": "comparisons/tabletTraffic",
+      "uiName": "Tablet traffic",
+      "description": "Traffic on tablets."
+    },
+    {
+      "apiName": "comparisons/webTraffic",
+      "uiName": "Web traffic",
+      "description": "Traffic on desktops."
+    }
+  ]
+}

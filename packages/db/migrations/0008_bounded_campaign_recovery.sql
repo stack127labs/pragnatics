@@ -1,0 +1,1 @@
+ALTER TABLE "sync_checks" ADD COLUMN "recover_campaigns" boolean DEFAULT false NOT NULL;

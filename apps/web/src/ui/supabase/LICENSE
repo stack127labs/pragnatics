@@ -1,0 +1,23 @@
+Source: https://github.com/supabase/supabase (packages/config, packages/ui/build/css, packages/ui/src), commit 52a7fddc958828ad47fb7ed2bb4cf7a0415b76f2; and packages/ui-patterns/src (EmptyStatePresentational, PageContainer, in ui-patterns/src here), commit 6d9c96d8411eb3677f0a6fa015f7a50d7de88eaf; and apps/studio (components/layouts/SignInLayout/ForgotPasswordLayout.tsx, components/interfaces/SignIn/PasswordConditionsHelper.tsx, in studio/ here, adapted as each file's header says), commit cbae30a46722245cc6b9352fd83fa4a3430f351f. Those packages are marked "license": "MIT" in their package.json; the repository as a whole is under Apache-2.0 ("Copyright 2024 Supabase"), whose full text is in LICENSE-APACHE-2.0 next to this file. Both are kept so the copied code meets either.
+
+MIT License
+
+Copyright (c) Supabase, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

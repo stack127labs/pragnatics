@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Pragnatics sync worker (macOS). Every 5 minutes launchd starts one worker
+  run; the worker syncs every connector that is due and exits.
+  It runs the deployed copy in ~/.local/share/pragnatics/app, never the working
+  checkout. This is a template: scripts/macos/install-pragnatics.sh fills in
+  the placeholders (label, node, home, .env) and installs the result in
+  ~/Library/LaunchAgents.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>@@PREFIX@@.pragnatics-worker</string>
+  <!--
+    Each run first waits (up to 2 minutes) for the server to answer at
+    PRAGNATICS_API_HOST:PRAGNATICS_API_PORT (scripts/wait-for-api.mjs), so after a login
+    or a restart the worker never starts before the server; then the worker
+    replaces the shell (exec), so launchd's stop reaches it directly. An older
+    release without the wait script (installed by going back) runs at once.
+  -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>{ [ ! -e "$2" ] || "$1" "$2"; } &amp;&amp; exec "$1" "$3" --env-file="$4" "$5"</string>
+    <string>pragnatics-worker</string>
+    <string>@@NODE@@</string>
+    <string>@@APP@@/scripts/wait-for-api.mjs</string>
+    <string>@@APP@@/node_modules/tsx/dist/cli.mjs</string>
+    <string>@@ENV_FILE@@</string>
+    <string>@@APP@@/apps/worker/src/index.ts</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@@APP@@</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@@PATH@@</string>
+    <key>HOME</key>
+    <string>@@HOME@@</string>
+    <key>NODE_OPTIONS</key>
+    <string>--max-old-space-size=512</string>
+    <key>PRAGNATICS_API_HOST</key>
+    <string>@@API_HOST@@</string>
+    <key>PRAGNATICS_API_PORT</key>
+    <string>@@API_PORT@@</string>
+    <key>PRAGNATICS_RUN_MINUTES</key>
+    <string>10</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>@@LOG_DIR@@/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>@@LOG_DIR@@/launchd.log</string>
+</dict>
+</plist>

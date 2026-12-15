@@ -1,0 +1,20 @@
+#!/bin/bash
+# Runs the Cloudflare tunnel to the Pragnatics server. The token is read from the
+# Pragnatics .env (PRAGNATICS_ENV_FILE) and passed to cloudflared in its environment
+# (TUNNEL_TOKEN), never on the command line. Started by the <prefix>.pragnatics-tunnel
+# LaunchAgent (scripts/macos/launchd/pragnatics-tunnel.plist).
+set -euo pipefail
+ENV_FILE="${PRAGNATICS_ENV_FILE:-$HOME/pragnatics/.env}"
+CLOUDFLARED="${PRAGNATICS_CLOUDFLARED:-$(command -v cloudflared || true)}"
+if [[ -z "$CLOUDFLARED" || ! -x "$CLOUDFLARED" ]]; then
+  echo "$(date -u +%FT%TZ) cloudflared was not found. Install it (brew install cloudflared) or set PRAGNATICS_CLOUDFLARED." >&2
+  exit 1
+fi
+token="$(sed -n 's/^PRAGNATICS_TUNNEL_TOKEN=//p' "$ENV_FILE" | tail -1 | tr -d '"'"'"'\r')"
+if [[ -z "$token" ]]; then
+  echo "$(date -u +%FT%TZ) PRAGNATICS_TUNNEL_TOKEN is not set in $ENV_FILE." >&2
+  exit 1
+fi
+export TUNNEL_TOKEN="$token"
+unset token
+exec "$CLOUDFLARED" tunnel --no-autoupdate --loglevel info run
