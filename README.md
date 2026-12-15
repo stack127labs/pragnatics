@@ -52,8 +52,8 @@ Full install, reverse proxy / tunnel setup, Linux (`systemd`), macOS (`launchd`)
 
 | Connector | Status | Notes |
 | --- | --- | --- |
-| **Umami** (self-hosted 3.5+) | Live-verified | Copies raw visits, pageviews, events and properties with daily checks. |
 | **Pragnatics script** (`/p.js`) | Live-verified | Cookieless tag with `referrerpolicy="no-referrer"`, click-ID masking, SPA tracking, bot filtering and opt-out. See [docs/script-tracker.md](docs/script-tracker.md). |
+| **Umami** (self-hosted 3.5+) | Live-verified | Copies raw visits, pageviews, events and properties with daily checks. |
 | **Google Analytics 4** | Live-verified | Data API and daily BigQuery export live-verified. BigQuery streaming export is simulated-only so far. |
 | **Google Search Console** | Live-verified | Daily clicks, impressions, queries, pages, sitemaps and URL inspection. |
 | **Bing Webmaster Tools** | Live-verified | Daily site totals, weekly top pages, queries and crawl data. |
