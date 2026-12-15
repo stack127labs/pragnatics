@@ -264,7 +264,8 @@ describe.skipIf(!url)("site reader", () => {
       { name: "Setup", pages: ["/docs/setup breadcrumb", "/setup/old redirect"] },
       { name: "Setup guide", pages: ["/docs/setup breadcrumb", "/setup/old redirect"] },
     ]);
-    expect(await siteStatus(db, projectId)).toMatchObject({
+    const status = await siteStatus(db, projectId);
+    expect(status).toMatchObject({
       in_sitemap: 3,
       read: 3,
       waiting: 0,
@@ -272,12 +273,14 @@ describe.skipIf(!url)("site reader", () => {
       redirects: 1,
       blocked: 1,
       last_error: null,
-      sitemaps: [
-        { url: `${origin}/sitemap.xml`, pages: 4 },
-        { url: `${origin}/sitemaps/blog.xml.gz`, pages: 2 },
-        { url: `${origin}/sitemaps/docs.xml`, pages: 2 },
-      ],
     });
+    expect(
+      [...(status?.sitemaps ?? [])].sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0)),
+    ).toEqual([
+      { url: `${origin}/sitemap.xml`, pages: 4 },
+      { url: `${origin}/sitemaps/blog.xml.gz`, pages: 2 },
+      { url: `${origin}/sitemaps/docs.xml`, pages: 2 },
+    ]);
 
     // A second run the same day has nothing to read.
     const before = [...hits.values()].reduce((a, b) => a + b, 0);

@@ -331,7 +331,7 @@ describe.skipIf(!url)("Bing sync", () => {
       .select()
       .from(schema.bingSitemaps)
       .where(eq(schema.bingSitemaps.day, day))
-      .orderBy(schema.bingSitemaps.url);
+      .orderBy(sql`${schema.bingSitemaps.url} collate "C"`);
     expect(today.map((r) => [r.url, r.status, r.gone])).toEqual([
       [String(feeds.d[2]?.Url), null, true],
       ["https://example.com/sitemaps/moved.xml", "Failed", false],

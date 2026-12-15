@@ -85,13 +85,13 @@ describe.skipIf(!url)("sitemap groups prune each group on its own", () => {
   const members = async (groupId: string) =>
     (
       await conn.db.execute<{ page_key: string; source: string }>(
-        sql`select page_key, source from page_group_pages where group_id = ${groupId} order by page_key, source`,
+        sql`select page_key, source from page_group_pages where group_id = ${groupId} order by page_key collate "C", source collate "C"`,
       )
     ).map((r) => `${r.page_key} ${r.source}`);
   const listed = async (projectId: string) =>
     (
       await conn.db.execute<{ page_key: string }>(
-        sql`select page_key from site_pages where project_id = ${projectId} and in_sitemap order by page_key`,
+        sql`select page_key from site_pages where project_id = ${projectId} and in_sitemap order by page_key collate "C"`,
       )
     ).map((r) => r.page_key);
   const goneReads = async (projectId: string, file: string) => {
