@@ -47,7 +47,13 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
-afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+afterAll(
+  () =>
+    new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    }),
+);
 
 describe("requestJson", () => {
   it("reads Retry-After as seconds or as a date", () => {
@@ -129,41 +135,77 @@ describe("UmamiClient answers", () => {
     const other = "/api/websites/cool/event-data/flaky";
     const expired = "/api/websites/cool/event-data/expired";
     hits.delete(login);
+    hits.delete(throttled);
+    hits.delete(other);
+    hits.delete(expired);
     replies.set(login, [{ status: 200, body: { token: "test" } }]);
+    // 3 s exceeds the worst-case spacing queue after 429 + 500 (~2 s without shared cooldown).
     replies.set(throttled, [
-      { status: 429, headers: { "retry-after": "2" }, body: {} },
+      { status: 429, headers: { "retry-after": "3" }, body: {} },
       { status: 200, body: [] },
     ]);
-    replies.set(other, [
-      { status: 500, body: {} },
-      { status: 200, body: [] },
-    ]);
-    replies.set(expired, [
-      { status: 401, body: {} },
-      { status: 200, body: [] },
-    ]);
-    replies.set("/api/websites/cool/event-data/warm", [{ status: 200, body: [] }]);
-    for (let i = 0; i < 3; i++) await umami.eventData("cool", "warm");
     let notify: () => void = () => {};
     const headerSeen = new Promise<void>((resolve) => {
       notify = resolve;
     });
+    const stop = new AbortController();
+    const watchdog = setTimeout(() => {
+      notify();
+      stop.abort(new Error("Timed out waiting for Retry-After test requests"));
+    }, 16_000);
+    // 1 login + 7 warm answers = 8 healthy answers, opening 3 slots in flight.
+    replies.set("/api/websites/cool/event-data/warm", [{ status: 200, body: [] }]);
+    // Hold both in-flight requests until `slow` receives Retry-After, so `flaky`'s
+    // 500 cannot drop concurrency to 1 before `slow` acquires a slot.
+    replies.set(other, [
+      { status: 500, body: {}, waitFor: headerSeen },
+      { status: 200, body: [] },
+    ]);
     replies.set(expired, [
       { status: 401, body: {}, waitFor: headerSeen },
       { status: 200, body: [] },
     ]);
-    const expiring = umami.eventData("cool", "expired");
-    while (!hits.has(expired)) await new Promise((resolve) => setTimeout(resolve, 10));
-    const requests = [
-      expiring,
-      umami.eventData("cool", "slow", undefined, notify),
-      umami.eventData("cool", "flaky"),
-    ];
-    await Promise.all(requests);
+    const waitForHit = async (path: string, pending: Promise<unknown>) => {
+      let settled = false;
+      let failed = false;
+      let err: unknown;
+      pending.then(
+        () => {
+          settled = true;
+        },
+        (error: unknown) => {
+          settled = true;
+          failed = true;
+          err = error;
+        },
+      );
+      while (!hits.has(path)) {
+        if (failed) throw err;
+        if (settled) throw new Error(`Request to ${path} finished before hitting server`);
+        stop.signal.throwIfAborted();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    };
+    let expiring: Promise<unknown> | undefined;
+    let flaky: Promise<unknown> | undefined;
+    try {
+      for (let i = 0; i < 7; i++) await umami.eventData("cool", "warm", stop.signal);
+      expiring = umami.eventData("cool", "expired", stop.signal);
+      await waitForHit(expired, expiring);
+      flaky = umami.eventData("cool", "flaky", stop.signal);
+      await waitForHit(other, flaky);
+      await Promise.all([expiring, flaky, umami.eventData("cool", "slow", stop.signal, notify)]);
+    } finally {
+      clearTimeout(watchdog);
+      notify();
+      stop.abort();
+      await Promise.allSettled([expiring, flaky]);
+    }
     const start = hits.get(throttled)?.[0] ?? 0;
-    expect((hits.get(other)?.[1] ?? 0) - start).toBeGreaterThanOrEqual(1950);
-    expect((hits.get(login)?.at(-1) ?? 0) - start).toBeGreaterThanOrEqual(1950);
-  }, 15_000);
+    expect(hits.get(other)?.[0] ?? 0).toBeLessThanOrEqual(start);
+    expect((hits.get(other)?.[1] ?? 0) - start).toBeGreaterThanOrEqual(2950);
+    expect((hits.get(login)?.at(-1) ?? 0) - start).toBeGreaterThanOrEqual(2950);
+  }, 20_000);
 
   it("paces every endpoint on one gate and slows after a failed attempt", async () => {
     const umami = client();
