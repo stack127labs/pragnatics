@@ -42,12 +42,14 @@ import {
 import { bingPage, bingTotals } from "./bing.ts";
 import { notCompared, sameWindow, toolAsk, wholeWindow } from "./compare-tool.ts";
 import type { Filter } from "./filters.ts";
+import { groupTables } from "./group-tables.ts";
 import { groupIdOf } from "./groups.ts";
 import { gscTotals } from "./gsc.ts";
 import { bingWeeksAtLeast } from "./page-report.ts";
 import type { Compare, Preset } from "./range.ts";
 import { countedTip, type RangeVisitorsAsk, type StepVisitorsAsk } from "./range-visitors.ts";
 import {
+  batchRawGroupSeries,
   firstDataDayOf,
   lateRows,
   type Metrics,
@@ -946,6 +948,7 @@ async function revenueNumbers(
   q: CardQuery,
   all: ProjectConnector[],
   filter: Filter | null,
+  options: { skipViews?: boolean } = {},
 ): Promise<{ revenue: MoneyValue; rpm: MoneyValue }> {
   const ads = all.filter((c) => isAd(c.type));
   const noAds = (what: string) => ({
@@ -966,6 +969,7 @@ async function revenueNumbers(
           ...span,
           compare: q.compare,
           filters: filtersOf(filter),
+          ...(options.skipViews ? { skipViews: true } : {}),
         }).then((a) => ({
           currency: a.currency ?? null,
           totals: a.totals,
@@ -1225,28 +1229,35 @@ const leftOutNote = (n: number) =>
   `On ${n.toLocaleString("en-US")} ${n === 1 ? "page" : "pages"} Pragnatics couldn't keep every link (a very long address, or more than 5,000 links on one page), so some internal links are missing.`;
 
 export async function linksCoverage(db: Db, projectId: string): Promise<LinksCoverage> {
-  const [row] = await db.execute<{
-    pages: number;
-    read: number;
-    leftOut: number;
-    type: string | null;
-    sitemapsRead: boolean;
-  }>(sql`
-    select (select count(*)::int from site_pages where project_id = ${projectId} and in_sitemap) as pages,
-      (select count(*)::int from site_pages where project_id = ${projectId} and in_sitemap
-        and links_read_at is not null) as read,
-      (select count(*)::int from site_pages where project_id = ${projectId}
-        and links_read_at is not null and links_left_out > 0) as "leftOut",
-      (select type from projects where id = ${projectId}) as type,
-      exists (select 1 from site_reader_state where project_id = ${projectId}
-        and sitemaps_read_at is not null) as "sitemapsRead"`);
+  const [[row], rules] = await Promise.all([
+    db.execute<{
+      pages: number;
+      read: number;
+      leftOut: number;
+      type: string | null;
+      sitemapsRead: boolean;
+    }>(sql`
+      with sp as (
+        select
+          (count(*) filter (where in_sitemap))::int as pages,
+          (count(*) filter (where in_sitemap and links_read_at is not null))::int as read,
+          (count(*) filter (where links_read_at is not null and links_left_out > 0))::int as "leftOut"
+        from site_pages where project_id = ${projectId}
+      )
+      select sp.pages, sp.read, sp."leftOut",
+        (select type from projects where id = ${projectId}) as type,
+        exists (select 1 from site_reader_state where project_id = ${projectId}
+          and sitemaps_read_at is not null) as "sitemapsRead"
+      from sp`),
+    projectPageRules(db, projectId),
+  ]);
   const pages = row?.pages ?? 0;
   const read = row?.read ?? 0;
   const leftOut = row?.leftOut ?? 0;
   const off = (note: string): LinksCoverage => ({ state: "off", pages, read, leftOut, note });
   if (row?.type !== "website") return off("Internal links are only for websites.");
   // The reader reads the site at the first hostname of the project's page rules (siteOrigin).
-  if (!(await projectPageRules(db, projectId)).hostnames.length)
+  if (!rules.hostnames.length)
     return off(
       "Pragnatics can't read this site's pages because the project has no domain set, so internal links aren't known.",
     );
@@ -1295,21 +1306,23 @@ export async function pageLinks(
   q: { projectId: string; page: string },
 ): Promise<PageLinks> {
   const coverage = await linksCoverage(db, q.projectId);
-  const [counts] = await db.execute<{ linking: number; out: number | null }>(sql`
-    select (select count(*)::int from site_links l where l.project_id = ${q.projectId}
-        and l.to_key = ${q.page} and ${LIVE_FROM}) as linking,
-      (select case when s.links_read_at is null then null else
-        (select count(*)::int from site_links o where o.project_id = s.project_id and o.from_key = s.page_key) end
-       from site_pages s where s.project_id = ${q.projectId} and s.page_key = ${q.page}) as out`);
-  // Linking pages that are linked to most themselves first (the site's main pages), then by key.
-  const top = await db.execute<{ pageKey: string; url: string | null }>(sql`
-    select l.from_key as "pageKey", f.url,
-      (select count(*) from site_links i where i.project_id = l.project_id and i.to_key = l.from_key) as weight
-    from site_links l join site_pages f on f.project_id = l.project_id and f.page_key = l.from_key
-    where l.project_id = ${q.projectId} and l.to_key = ${q.page} and f.status between 200 and 299
-    order by weight desc, l.from_key limit ${LINKS_LISTED}`);
   if (coverage.state === "off" || coverage.read === 0)
     return { scope: { page: q.page }, coverage, linkingPages: null, top: [], linksOut: null };
+  const [[counts], top] = await Promise.all([
+    db.execute<{ linking: number; out: number | null }>(sql`
+      select (select count(*)::int from site_links l where l.project_id = ${q.projectId}
+          and l.to_key = ${q.page} and ${LIVE_FROM}) as linking,
+        (select case when s.links_read_at is null then null else
+          (select count(*)::int from site_links o where o.project_id = s.project_id and o.from_key = s.page_key) end
+         from site_pages s where s.project_id = ${q.projectId} and s.page_key = ${q.page}) as out`),
+    // Linking pages that are linked to most themselves first (the site's main pages), then by key.
+    db.execute<{ pageKey: string; url: string | null }>(sql`
+      select l.from_key as "pageKey", f.url,
+        (select count(*) from site_links i where i.project_id = l.project_id and i.to_key = l.from_key) as weight
+      from site_links l join site_pages f on f.project_id = l.project_id and f.page_key = l.from_key
+      where l.project_id = ${q.projectId} and l.to_key = ${q.page} and f.status between 200 and 299
+      order by weight desc, l.from_key limit ${LINKS_LISTED}`),
+  ]);
   return {
     scope: { page: q.page },
     coverage,
@@ -1377,44 +1390,50 @@ async function linksOver(
     where s.project_id = ${projectId} and s.in_sitemap
       and (s.status is null or s.status between 200 and 299)
       and ${inScope})`;
-  const [row] = await db.execute<{
-    pages: number;
-    read: number;
-    withIn: number;
-    readWithIn: number;
-    within: number;
-    toSite: number;
-  }>(sql`
-    with m as materialized ${members},
-    linked as (select distinct l.to_key from site_links l join m on m.page_key = l.to_key
-      where l.project_id = ${projectId} and l.from_key <> l.to_key and ${LIVE_FROM}),
-    out as (select l.to_key, (l.to_key in (select page_key from m)) as inside from site_links l
-      join m on m.page_key = l.from_key where l.project_id = ${projectId})
-    select (select count(*)::int from m) as pages,
-      (select count(*)::int from m where status is not null) as "read",
-      (select count(*)::int from linked) as "withIn",
-      (select count(*)::int from linked join m on m.page_key = linked.to_key
-        where m.status is not null) as "readWithIn",
-      (select count(*)::int from out where inside) as within,
-      (select count(*)::int from out where not inside) as "toSite"`);
-  const orphans = await db.execute<{ pageKey: string; url: string }>(sql`
-    with m as materialized ${members}
-    select m.page_key as "pageKey", m.url from m
-    where m.status is not null and not exists (select 1 from site_links l where l.project_id = ${projectId}
-      and l.to_key = m.page_key and ${LIVE_FROM})
-    order by m.page_key limit ${LINKS_LISTED}`);
-  const pages = row?.pages ?? 0;
-  const withIn = row?.withIn ?? 0;
-  // No page read for links: links in aren't known, so no page is called an orphan.
-  if (coverage.state === "off" || coverage.read === 0)
+  // No page read for links: links in aren't known, so skip heavy site_links scans.
+  if (coverage.state === "off" || coverage.read === 0) {
+    const [countRow] = await db.execute<{ pages: number }>(
+      sql`select count(*)::int as pages from ${members} m`,
+    );
     return {
       coverage,
-      pages,
+      pages: countRow?.pages ?? 0,
       withLinksIn: null,
       orphans: null,
       linksWithin: null,
       linksToSite: null,
     };
+  }
+  const [[row], orphans] = await Promise.all([
+    db.execute<{
+      pages: number;
+      read: number;
+      withIn: number;
+      readWithIn: number;
+      within: number;
+      toSite: number;
+    }>(sql`
+      with m as materialized ${members},
+      linked as (select distinct l.to_key from site_links l join m on m.page_key = l.to_key
+        where l.project_id = ${projectId} and l.from_key <> l.to_key and ${LIVE_FROM}),
+      out as (select l.to_key, (l.to_key in (select page_key from m)) as inside from site_links l
+        join m on m.page_key = l.from_key where l.project_id = ${projectId})
+      select (select count(*)::int from m) as pages,
+        (select count(*)::int from m where status is not null) as "read",
+        (select count(*)::int from linked) as "withIn",
+        (select count(*)::int from linked join m on m.page_key = linked.to_key
+          where m.status is not null) as "readWithIn",
+        (select count(*)::int from out where inside) as within,
+        (select count(*)::int from out where not inside) as "toSite"`),
+    db.execute<{ pageKey: string; url: string }>(sql`
+      with m as materialized ${members}
+      select m.page_key as "pageKey", m.url from m
+      where m.status is not null and not exists (select 1 from site_links l where l.project_id = ${projectId}
+        and l.to_key = m.page_key and ${LIVE_FROM})
+      order by m.page_key limit ${LINKS_LISTED}`),
+  ]);
+  const pages = row?.pages ?? 0;
+  const withIn = row?.withIn ?? 0;
   return {
     coverage,
     pages,
@@ -1648,8 +1667,13 @@ export async function groupCards(
   const ga4 = s0.rangeVisitors;
   const steps = ga4?.steps;
   const signal = AbortSignal.timeout(q.ga4Ms ?? GROUP_CARDS_GA4_MS);
+  const sharedGroups = s0.sharedGroups ?? groupTables(s0.db, q.projectId);
+  sharedGroups.catch(() => {});
   const s: StatsStores = {
     ...s0,
+    sharedGroups,
+    sharedPicked: s0.sharedPicked ?? new Map(),
+    sharedMeta: s0.sharedMeta ?? new Map(),
     lateShared: s0.lateShared ?? new Map(),
     ...(ga4
       ? {
@@ -1662,10 +1686,12 @@ export async function groupCards(
   };
   const limit = Math.min(Math.max(Math.trunc(q.limit ?? GROUP_CARDS.default), 1), GROUP_CARDS.max);
   const offset = Math.max(Math.trunc(q.offset ?? 0), 0);
-  const groups = await s.db.execute<{ id: string; name: string }>(sql`
-    select id::text as id, name from page_groups where project_id = ${q.projectId} order by name, id`);
+  const [groups, all] = await Promise.all([
+    s.db.execute<{ id: string; name: string }>(sql`
+      select id::text as id, name from page_groups where project_id = ${q.projectId} order by name, id`),
+    projectConnectors(s.db, q.projectId),
+  ]);
   const shown = groups.slice(offset, offset + limit);
-  const all = await projectConnectors(s.db, q.projectId);
   const notes: string[] = [];
   const range = q.from ? { from: q.from, to: q.to ?? q.from } : (q.range ?? "last_30_days");
   const compare = q.compare ?? "none";
@@ -1794,7 +1820,21 @@ export async function groupCards(
         ).catch(() => undefined)
       : Promise.resolve(undefined);
   const step = meta ? seriesStep(meta.range.start, meta.range.end) : null;
-  const cards = await pool(shown, 4, async (g): Promise<GroupCard> => {
+  // Batch all shown groups' sparkline series into ONE DuckDB query on pure raw ranges.
+  const batchedSeries =
+    from && step && meta?.days === "raw"
+      ? await batchRawGroupSeries(s, {
+          projectId: q.projectId,
+          connector: from.connectorId,
+          range,
+          step: step as "day" | "week" | "month",
+          groupIds: shown.map((g) => g.id),
+          now: q.now,
+        }).catch(() => null)
+      : null;
+  const hasSearch = all.some((c) => c.type === "gsc" || c.type === "bing");
+  const hasAds = all.some((c) => isAd(c.type));
+  const cards = await pool(shown, 12, async (g): Promise<GroupCard> => {
     const filter: Filter = { field: "group", values: [g.id] };
     const scoped = { ...q, scope: { group: g.id } };
     // The visitors (with the group's own answer when the list's isn't exact),
@@ -1892,23 +1932,23 @@ export async function groupCards(
     };
     const [visitors, series, search, money] = await Promise.all([
       visitorsOf(),
-      from && step
-        ? settle(
-            overTime(s, {
-              projectId: q.projectId,
-              connector: from.connectorId,
-              range,
-              step: step as "day" | "week" | "month",
-              filters: [filter],
-              now: q.now,
-            }),
-          )
-        : null,
-      all.some((c) => c.type === "gsc" || c.type === "bing")
-        ? searchNumbers(s, scoped, all, filter).then((x) => x.clicks)
-        : null,
-      all.some((c) => isAd(c.type))
-        ? revenueNumbers(s, scoped, all, filter).then((x) => x.revenue)
+      batchedSeries
+        ? null
+        : from && step
+          ? settle(
+              overTime(s, {
+                projectId: q.projectId,
+                connector: from.connectorId,
+                range,
+                step: step as "day" | "week" | "month",
+                filters: [filter],
+                now: q.now,
+              }),
+            )
+          : null,
+      hasSearch ? searchNumbers(s, scoped, all, filter).then((x) => x.clicks) : null,
+      hasAds
+        ? revenueNumbers(s, scoped, all, filter, { skipViews: true }).then((x) => x.revenue)
         : null,
     ]);
     return {
@@ -1916,8 +1956,9 @@ export async function groupCards(
       name: g.name,
       pages: q.pages?.get(g.id) ?? null,
       visitors,
-      series:
-        series && "ok" in series
+      series: batchedSeries
+        ? (batchedSeries.get(g.id) ?? [])
+        : series && "ok" in series
           ? series.ok.points.map((p) => ({
               time: p.time,
               visitors: p.current.visitors,

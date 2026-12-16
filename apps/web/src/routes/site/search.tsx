@@ -32,7 +32,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Note } from "../../components/dashboard/Note.tsx";
 import { useGlance } from "../../components/report/cards-data.ts";
 import { SearchCards } from "../../components/report/SearchCards.tsx";
@@ -54,6 +54,7 @@ import {
   TILE_LABELS,
 } from "../../components/site/search/search-page.ts";
 import { reloading } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import { type Change, compareOf, customError, rangeDays, withChoice } from "../../lib/analytics.ts";
 import { rangeValue } from "../../lib/analytics-page.ts";
 import type { AnalyticsSearch } from "../../lib/analytics-search.ts";
@@ -64,7 +65,6 @@ import { rangeNameAndDates, resolveRange } from "../../lib/date-range.ts";
 import { type GscTotalsAnswer, gscParams } from "../../lib/gsc-page.ts";
 import { useProjects } from "../../lib/projects.ts";
 import type { QuickGlanceMetric } from "../../lib/quick-glance.ts";
-import { today as todayIn } from "../../lib/sync-history.ts";
 import { PageContainer } from "../../ui/supabase/ui-patterns/src/PageContainer/index.tsx";
 
 export function SearchPage() {
@@ -110,12 +110,7 @@ function SearchScreen({ project }: { project: Project }) {
   const navigate = useNavigate();
   const tz = project.timeZone;
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = todayIn(tz, now);
+  const today = useToday(tz);
 
   const setChoice = useCallback(
     (change: Change) =>
@@ -131,10 +126,12 @@ function SearchScreen({ project }: { project: Project }) {
   const connectors = project.connectors ?? [];
   const gsc = connectors.find((c) => c.type === "gsc");
   const bing = connectors.find((c) => c.type === "bing");
-  const engines: EngineKey[] = [
-    ...(gsc ? ["google" as const] : []),
-    ...(bing ? ["bing" as const] : []),
-  ];
+  const hasGsc = !!gsc;
+  const hasBing = !!bing;
+  const engines = useMemo<EngineKey[]>(
+    () => [...(hasGsc ? ["google" as const] : []), ...(hasBing ? ["bing" as const] : [])],
+    [hasGsc, hasBing],
+  );
   const enc = encodeURIComponent(project.id);
 
   const compare = compareOf(search);
@@ -148,25 +145,29 @@ function SearchScreen({ project }: { project: Project }) {
   const bTermsP = bing ? bingParams(search, [], { limit: "50" }) : null;
   const gTotals = useQuery({
     queryKey: ["gsc", project.id, "site-totals", gTotalsP?.toString()],
-    queryFn: () => api<GscTotalsAnswer>(`/projects/${enc}/gsc/totals?${gTotalsP}`),
+    queryFn: ({ signal }) =>
+      api<GscTotalsAnswer>(`/projects/${enc}/gsc/totals?${gTotalsP}`, { signal }),
     enabled: !!gTotalsP,
     placeholderData: keepPreviousData,
   });
   const gQueries = useQuery({
     queryKey: ["gsc", project.id, "site-queries", gQueriesP?.toString()],
-    queryFn: () => api<Record<string, unknown>>(`/projects/${enc}/gsc/queries?${gQueriesP}`),
+    queryFn: ({ signal }) =>
+      api<Record<string, unknown>>(`/projects/${enc}/gsc/queries?${gQueriesP}`, { signal }),
     enabled: !!gQueriesP,
     placeholderData: keepPreviousData,
   });
   const bTotals = useQuery({
     queryKey: ["bing", project.id, "site-totals", bTotalsP?.toString()],
-    queryFn: () => api<BingTotalsAnswer>(`/projects/${enc}/bing/totals?${bTotalsP}`),
+    queryFn: ({ signal }) =>
+      api<BingTotalsAnswer>(`/projects/${enc}/bing/totals?${bTotalsP}`, { signal }),
     enabled: !!bTotalsP,
     placeholderData: keepPreviousData,
   });
   const bTerms = useQuery({
     queryKey: ["bing", project.id, "site-terms", bTermsP?.toString()],
-    queryFn: () => api<Record<string, unknown>>(`/projects/${enc}/bing/terms?${bTermsP}`),
+    queryFn: ({ signal }) =>
+      api<Record<string, unknown>>(`/projects/${enc}/bing/terms?${bTermsP}`, { signal }),
     enabled: !!bTermsP,
     placeholderData: keepPreviousData,
   });
@@ -183,12 +184,13 @@ function SearchScreen({ project }: { project: Project }) {
   }, [resolved, gTotals.data, bTotals.data, gsc, bing, compare]);
 
   // ---- The tiles and the chart ----
+  // Keep previous values on screen during quick reloads (useDelayedBusy in SearchGlance
+  // shows the skeleton only if loading takes >300ms, matching every other dashboard page).
   const switching =
     glance.isPlaceholderData || gTotals.isPlaceholderData || bTotals.isPlaceholderData;
   const waiting =
     !badDates &&
-    (switching ||
-      (engines.length > 0 && !glance.data && !glance.isError) ||
+    ((engines.length > 0 && !glance.data && !glance.isError) ||
       (!!gsc && !gTotals.data && !gTotals.isError) ||
       (!!bing && !bTotals.data && !bTotals.isError));
   const tiles = useMemo(
@@ -213,8 +215,7 @@ function SearchScreen({ project }: { project: Project }) {
       clickPoints([googleDays(gTotals.data), bingDays(bTotals.data)], step, project.weekStart ?? 1),
     [gTotals.data, bTotals.data, step, project.weekStart],
   );
-  const chartLoading =
-    !badDates && (switching || (!!gsc && gTotals.isPending) || (!!bing && bTotals.isPending));
+  const chartLoading = !badDates && ((!!gsc && gTotals.isPending) || (!!bing && bTotals.isPending));
   const chartError = [gTotals, bTotals].find((q) => q.isError && !q.data)?.error;
   const busy = reloading(glance) || reloading(gTotals) || reloading(bTotals);
 

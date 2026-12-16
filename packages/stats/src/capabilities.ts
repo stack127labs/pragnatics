@@ -4,8 +4,8 @@
 // from its type, so the dashboard can grey out what a connector cannot fill.
 
 import { CountingCopyNotReady, type TotalsNumber } from "@pragnatics/analytics";
-import { analyticsConnector, connectorsOfProject, isAnalytics, schema } from "@pragnatics/db";
-import { eq } from "drizzle-orm";
+import { ANALYTICS_TYPES, schema } from "@pragnatics/db";
+import { eq, sql } from "drizzle-orm";
 import { FILTER_FIELDS } from "./filters.ts";
 import { type MetricName, BREAKDOWNS as RAW_BREAKDOWNS, type StatsStores } from "./stats.ts";
 import { connectorTimeZone, storedBreakdowns } from "./totals.ts";
@@ -66,16 +66,30 @@ function rawCopy(config: Record<string, unknown>) {
 }
 
 export async function capabilities(s: StatsStores, projectId: string) {
-  const [project] = await s.db
-    .select({ id: schema.projects.id, tz: schema.projects.timeZone })
-    .from(schema.projects)
-    .where(eq(schema.projects.id, projectId));
-  if (!project) throw new Error(`No project with ID ${projectId}`);
   // The caller can ask a connector for its own visitors of any range (range-visitors.ts).
   const asksRanges = Boolean(s.rangeVisitors);
-  const connectors = (await connectorsOfProject(s.db, projectId)).filter((x) =>
-    isAnalytics(x.type),
-  );
+  const [[project], connectors] = await Promise.all([
+    s.db
+      .select({ id: schema.projects.id, tz: schema.projects.timeZone })
+      .from(schema.projects)
+      .where(eq(schema.projects.id, projectId)),
+    s.db.execute<{
+      id: string;
+      name: string;
+      primary: boolean;
+      salt_period: string | null;
+      config: Record<string, unknown>;
+    }>(sql`
+      select c.id, c.name, pc.is_primary as "primary", c.salt_period, c.config
+      from project_connectors pc join connectors c on c.id = pc.connector_id
+      where pc.project_id = ${projectId}
+        and c.type in (${sql.join(
+          ANALYTICS_TYPES.map((t) => sql`${t}`),
+          sql`, `,
+        )})
+      order by pc.created_at, c.created_at`),
+  ]);
+  if (!project) throw new Error(`No project with ID ${projectId}`);
   return {
     projectId,
     connectors: await Promise.all(
@@ -93,8 +107,8 @@ export async function capabilities(s: StatsStores, projectId: string) {
             return { ...head, ready: false, message: error.message, raw: null, totals: null };
           throw error;
         }
-        const config = (await analyticsConnector(s.db, projectId, connector.id)).config;
-        const keeps = connector.saltPeriod === null || connector.saltPeriod === "fixed";
+        const config = connector.config ?? {};
+        const keeps = connector.salt_period === null || connector.salt_period === "fixed";
         const raw = profile.raw.from
           ? {
               /** UTC days of the first and last pageview. */

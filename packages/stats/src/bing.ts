@@ -751,7 +751,10 @@ export async function bingTotals(db: Db, q: BingQuery) {
     r.filtered
       ? pagePeriod(db, r.own(), pageGroup(r.combined), r.where, r.named, w, r.empty(range))
       : sitePeriod(db, r.own(), range, w, r.empty(range), r.combined ? r.to : range.end);
-  const now = await period(r.range, r.weeks);
+  const [now, was] = await Promise.all([
+    period(r.range, r.weeks),
+    r.prev && r.prevWeeks ? period(r.prev, r.prevWeeks) : null,
+  ]);
   if (r.filtered && !now.totals && !r.empty(r.range))
     r.meta.notes.unshift(
       r.weeks.count
@@ -762,7 +765,6 @@ export async function bingTotals(db: Db, q: BingQuery) {
     r.meta.notes.unshift(
       "The range holds no whole Bing week, so there is no average position. Pick a range that holds a whole Friday to Thursday week.",
     );
-  const was = r.prev && r.prevWeeks ? await period(r.prev, r.prevWeeks) : null;
   // Sums compare only the same number of days (with a page filter: whole weeks).
   const prev = r.meta.previous;
   if (prev && r.prevWeeks) {

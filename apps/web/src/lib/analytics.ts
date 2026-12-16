@@ -552,15 +552,19 @@ export type StatsRoute = "overview" | "over-time" | "top";
 export const statsQuery = <T>(projectId: string, route: StatsRoute, params: URLSearchParams) =>
   queryOptions({
     queryKey: ["stats", projectId, route, params.toString()],
-    queryFn: () =>
-      api<T>(`/projects/${encodeURIComponent(projectId)}/stats/${route}?${params.toString()}`),
+    queryFn: (ctx) =>
+      api<T>(`/projects/${encodeURIComponent(projectId)}/stats/${route}?${params.toString()}`, {
+        signal: ctx?.signal,
+      }),
   });
 
 export const capabilitiesQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["capabilities", projectId],
-    queryFn: () =>
-      api<CapabilitiesAnswer>(`/projects/${encodeURIComponent(projectId)}/capabilities`),
+    queryFn: (ctx) =>
+      api<CapabilitiesAnswer>(`/projects/${encodeURIComponent(projectId)}/capabilities`, {
+        signal: ctx?.signal,
+      }),
     staleTime: 5 * 60_000,
   });
 

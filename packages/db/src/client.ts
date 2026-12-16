@@ -19,6 +19,9 @@ export function createDb(
 ) {
   const sql = postgres(databaseUrl, {
     max: options.max ?? 10,
+    idle_timeout: 20,
+    max_lifetime: 60 * 30,
+    connect_timeout: 10,
     // All Pragnatics timestamps are UTC. Force the session time zone so the
     // database server's own setting can never change results.
     connection: {

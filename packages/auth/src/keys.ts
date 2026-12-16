@@ -1,6 +1,7 @@
 // API keys and AI app approvals,
 // and how a request becomes a Caller.
 
+import { createHash } from "node:crypto";
 import { and, asc, type Database, eq, schema, sql } from "@pragnatics/db";
 import {
   type Access,
@@ -40,12 +41,13 @@ const NAME_MAX = 100;
 const callerFor = async (
   db: Database,
   userId: string,
-  limits: Omit<Caller, "userId" | "email" | "isAdmin" | "mustChangePassword">,
+  limits: Omit<Caller, "userId" | "email" | "name" | "isAdmin" | "mustChangePassword">,
 ): Promise<Caller | null> => {
   const [user] = await db
     .select({
       id: schema.users.id,
       email: schema.users.email,
+      name: schema.users.name,
       isAdmin: schema.users.isAdmin,
       mustChangePassword: schema.users.mustChangePassword,
     })
@@ -55,36 +57,146 @@ const callerFor = async (
   return {
     userId: user.id,
     email: user.email,
+    name: user.name,
     isAdmin: user.isAdmin,
     mustChangePassword: user.mustChangePassword,
     ...limits,
   };
 };
 
+// In-flight single-flight deduplication for concurrent requests from the same
+// browser session or API key (e.g. 14 parallel dashboard calls). Entries are
+// cleared immediately upon settlement, so revocation is always live.
+const inflightSessions = new Map<string, Promise<Caller | null>>();
+const inflightKeys = new Map<string, Promise<Caller | null>>();
+// Debounce non-critical `apikey.last_request` updates to once per 60s per key
+// to avoid synchronous row-locking UPDATEs on every API call.
+const keyLastTouched = new Map<string, number>();
+const KEY_TOUCH_INTERVAL_MS = 60_000;
+const keyRateWindows = new Map<string, { count: number; resetAt: number }>();
+
+function allowKeyRate(keyId: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  let state = keyRateWindows.get(keyId);
+  if (!state || now >= state.resetAt) {
+    if (keyRateWindows.size > 10_000) keyRateWindows.clear();
+    state = { count: 0, resetAt: now + windowMs };
+    keyRateWindows.set(keyId, state);
+  }
+  if (state.count >= maxRequests) return false;
+  state.count++;
+  return true;
+}
+
 /** The signed-in person for a request's cookies, or null. */
-export async function callerFromSession(db: Database, auth: Auth, headers: Headers) {
-  const session = await auth.api.getSession({ headers });
-  if (!session) return null;
-  return callerFor(db, session.user.id, {
-    via: "session",
-    access: "write",
-    projects: "all",
-    credentialId: session.session.id,
-  });
+export async function callerFromSession(_db: Database, auth: Auth, headers: Headers) {
+  const cookie = headers.get("cookie");
+  if (!cookie) return null;
+  const existing = inflightSessions.get(cookie);
+  if (existing) return existing;
+  const load = (async (): Promise<Caller | null> => {
+    const session = await auth.api.getSession({ headers });
+    if (!session) return null;
+    const u = session.user as {
+      id: string;
+      email: string;
+      name?: string | null;
+      isAdmin?: boolean;
+      mustChangePassword?: boolean;
+    };
+    return {
+      userId: u.id,
+      email: u.email,
+      name: u.name ?? "",
+      isAdmin: u.isAdmin === true,
+      mustChangePassword: u.mustChangePassword === true,
+      via: "session",
+      access: "write",
+      projects: "all",
+      credentialId: session.session.id,
+    };
+  })();
+  inflightSessions.set(cookie, load);
+  try {
+    return await load;
+  } finally {
+    if (inflightSessions.get(cookie) === load) inflightSessions.delete(cookie);
+  }
 }
 
 /** The person and limits of an API key, or null if the key is wrong, expired or deleted. */
-export async function callerFromKey(db: Database, auth: Auth, key: string) {
-  const result = await auth.api.verifyApiKey({ body: { key } });
-  if (!result.valid || !result.key) return null;
-  const limits = readLimits(result.key.metadata);
-  return callerFor(db, result.key.referenceId, {
-    via: "key",
-    access: limits.access,
-    projects: limits.projects,
-    credentialId: result.key.id,
-    keyPurpose: limits.purpose,
-  });
+export async function callerFromKey(db: Database, _auth: Auth, key: string) {
+  if (!key) return null;
+  const hashed = createHash("sha256").update(key).digest("base64url");
+  const existing = inflightKeys.get(hashed);
+  if (existing) return existing;
+  const load = (async (): Promise<Caller | null> => {
+    const rows = await db.execute<{
+      id: string;
+      enabled: boolean | null;
+      expires_at: string | Date | null;
+      remaining: number | null;
+      metadata: unknown;
+      last_request: string | Date | null;
+      rate_limit_enabled: boolean | null;
+      rate_limit_max: number | null;
+      rate_limit_time_window: number | null;
+      user_id: string;
+      email: string;
+      name: string | null;
+      is_admin: boolean;
+      must_change_password: boolean;
+    }>(sql`
+      select k.id, k.enabled, k.expires_at, k.remaining, k.metadata, k.last_request,
+        k.rate_limit_enabled, k.rate_limit_max, k.rate_limit_time_window,
+        u.id as user_id, u.email, u.name, u.is_admin, u.must_change_password
+      from apikey k
+      join users u on u.id::text = k.reference_id
+      where k.key = ${hashed}
+      limit 1`);
+    const row = rows[0];
+    if (!row) return null;
+    if (row.enabled === false) return null;
+    if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return null;
+    if (row.remaining !== null && row.remaining <= 0) return null;
+    if (row.rate_limit_enabled !== false) {
+      const max = row.rate_limit_max ?? 600;
+      const win = row.rate_limit_time_window ?? 60_000;
+      if (!allowKeyRate(row.id, max, win)) return null;
+    }
+    const now = Date.now();
+    const lastTouch = keyLastTouched.get(row.id) ?? 0;
+    if (row.last_request === null) {
+      // First-ever use: record last_request synchronously so listKeys shows lastUsedAt immediately.
+      keyLastTouched.set(row.id, now);
+      await db.execute(sql`update apikey set last_request = now() where id = ${row.id}`);
+    } else if (now - lastTouch >= KEY_TOUCH_INTERVAL_MS) {
+      keyLastTouched.set(row.id, now);
+      if (keyLastTouched.size > 10_000) keyLastTouched.clear();
+      void db
+        .execute(sql`update apikey set last_request = now() where id = ${row.id}`)
+        .catch(() => {});
+    }
+    const limits = readLimits(row.metadata);
+    return {
+      userId: row.user_id,
+      email: row.email,
+      name: row.name ?? "",
+      isAdmin: row.is_admin === true,
+      mustChangePassword: row.must_change_password === true,
+      via: "key",
+      access: limits.access,
+      projects: limits.projects,
+      credentialId: row.id,
+      keyPurpose: limits.purpose,
+    };
+  })();
+  inflightKeys.set(hashed, load);
+  try {
+    return await load;
+  } finally {
+    if (inflightKeys.get(hashed) === load) inflightKeys.delete(hashed);
+  }
 }
 
 /**
@@ -110,21 +222,31 @@ function readLimits(metadata: unknown): Required<KeyLimits> {
 }
 
 /** The person and approved projects behind an OAuth access token's checked claims. */
-export async function callerFromOAuth(db: Database, claims: { sub?: string; azp?: unknown }) {
+export async function callerFromOAuth(
+  db: Database,
+  claims: { sub?: string; azp?: unknown },
+): Promise<Caller | null> {
   if (!claims.sub || typeof claims.azp !== "string") return null;
-  const [grant] = await db
-    .select()
-    .from(schema.oauthGrants)
-    .where(
-      and(eq(schema.oauthGrants.userId, claims.sub), eq(schema.oauthGrants.clientId, claims.azp)),
-    );
-  return callerFor(db, claims.sub, {
-    via: "oauth",
-    // AI apps only ever read.
-    access: "read",
+  const [[grant], caller] = await Promise.all([
+    db
+      .select()
+      .from(schema.oauthGrants)
+      .where(
+        and(eq(schema.oauthGrants.userId, claims.sub), eq(schema.oauthGrants.clientId, claims.azp)),
+      ),
+    callerFor(db, claims.sub, {
+      via: "oauth",
+      // AI apps only ever read.
+      access: "read",
+      projects: [],
+      credentialId: claims.azp,
+    }),
+  ]);
+  if (!caller) return null;
+  return {
+    ...caller,
     projects: grant ? (grant.allProjects ? "all" : grant.projectIds) : [],
-    credentialId: claims.azp,
-  });
+  };
 }
 
 /** Checks that a project list only names projects the person can see. */

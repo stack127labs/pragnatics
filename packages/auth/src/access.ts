@@ -3,7 +3,7 @@
 // for one. A caller's rights are always the person's live rights, narrowed by
 // the key's or app's own limits, so a removed member loses access at once.
 
-import { and, type Database, eq, schema, sql } from "@pragnatics/db";
+import { and, type Database, eq, schema } from "@pragnatics/db";
 
 export type Access = "read" | "write";
 export type Role = "admin" | schema.MemberRole;
@@ -11,6 +11,7 @@ export type Role = "admin" | schema.MemberRole;
 export interface Caller {
   userId: string;
   email: string;
+  name?: string;
   isAdmin: boolean;
   /**
    * The account has a starting password it must change first. Until then it
@@ -64,12 +65,15 @@ export async function personRole(
   user: { userId: string; isAdmin: boolean },
   projectId: string,
 ): Promise<Role | null> {
-  const [project] = await db
-    .select({ id: schema.projects.id })
-    .from(schema.projects)
-    .where(eq(schema.projects.id, projectId));
-  if (!project) return null;
-  if (user.isAdmin) return "admin";
+  if (user.isAdmin) {
+    const [project] = await db
+      .select({ id: schema.projects.id })
+      .from(schema.projects)
+      .where(eq(schema.projects.id, projectId));
+    return project ? "admin" : null;
+  }
+  // project_members.project_id has a foreign key to projects.id, so a matching
+  // row proves the project exists in one query instead of two.
   const [member] = await db
     .select({ role: schema.projectMembers.role })
     .from(schema.projectMembers)
@@ -130,17 +134,17 @@ export async function visibleProjectIds(db: Database, caller: Caller): Promise<s
 
 /** Each visible project with the caller's role in it. */
 export async function visibleProjects(db: Database, caller: Caller) {
-  const ids = await visibleProjectIds(db, caller);
-  if (!ids.length) return new Map<string, Role>();
-  if (caller.isAdmin) return new Map(ids.map((id) => [id, "admin" as Role]));
+  if (caller.isAdmin) {
+    const rows = await db.select({ id: schema.projects.id }).from(schema.projects);
+    const out = new Map<string, Role>();
+    for (const r of rows) if (inLimits(caller, r.id)) out.set(r.id, "admin");
+    return out;
+  }
   const rows = await db
     .select({ id: schema.projectMembers.projectId, role: schema.projectMembers.role })
     .from(schema.projectMembers)
-    .where(
-      and(
-        eq(schema.projectMembers.userId, caller.userId),
-        sql`${schema.projectMembers.projectId} = any(${sql.param(ids)}::uuid[])`,
-      ),
-    );
-  return new Map(rows.map((r) => [r.id, r.role as Role]));
+    .where(eq(schema.projectMembers.userId, caller.userId));
+  const out = new Map<string, Role>();
+  for (const r of rows) if (inLimits(caller, r.id)) out.set(r.id, r.role as Role);
+  return out;
 }

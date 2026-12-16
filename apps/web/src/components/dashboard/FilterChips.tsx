@@ -26,7 +26,9 @@
 
 import { Plus, X } from "lucide-react";
 import {
+  lazy,
   type ReactNode,
+  Suspense,
   type SyntheticEvent,
   useLayoutEffect,
   useRef,
@@ -41,12 +43,6 @@ import {
   showClearAll,
 } from "../../lib/filter-chips.ts";
 import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from "../../ui/supabase/src/components/shadcn/ui/drawer.tsx";
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -58,6 +54,8 @@ import {
   TooltipTrigger,
 } from "../../ui/supabase/src/components/shadcn/ui/tooltip.tsx";
 import { cn } from "../../ui/supabase/src/lib/utils/cn.ts";
+
+const FilterPhoneDrawer = lazy(() => import("./FilterPhoneDrawer.tsx"));
 
 export type { ChipFilter } from "../../lib/filter-chips.ts";
 
@@ -348,34 +346,29 @@ export function FilterChips({
 
   if (!editor || !phone) return <TooltipProvider delayDuration={300}>{row}</TooltipProvider>;
 
-  // Phone: one bottom sheet for the fields and a field's values.
+  // Phone: one bottom sheet for the fields and a field's values (loaded lazily).
   return (
     <>
       {row}
-      <Drawer open={!!open} onOpenChange={(o) => !o && close()} autoFocus>
-        <DrawerContent
-          ref={contentRef}
-          onOpenAutoFocus={openOnSearch}
-          onEscapeKeyDown={keepForSearch}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            refocus(opener.current);
-          }}
-          className={cn("flex flex-col outline-none", open?.field ? "h-[85vh]" : "max-h-[85vh]")}
-        >
-          <DrawerTitle
-            className={open?.field ? "sr-only" : "px-4 pb-2 pt-3.5 text-base font-medium"}
+      {open && (
+        <Suspense fallback={null}>
+          <FilterPhoneDrawer
+            open={!!open}
+            hasField={!!open.field}
+            title={open.field ? `Filter by ${editor.label(open.field)}` : "Add a filter"}
+            contentRef={contentRef}
+            onOpenChange={(o) => !o && close()}
+            onOpenAutoFocus={openOnSearch}
+            onEscapeKeyDown={keepForSearch}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              refocus(opener.current);
+            }}
           >
-            {open?.field ? `Filter by ${editor.label(open.field)}` : "Add a filter"}
-          </DrawerTitle>
-          <DrawerDescription className="sr-only">
-            {open?.field
-              ? "Tick values, pick is or is not, then Apply."
-              : "Pick what to filter by."}
-          </DrawerDescription>
-          {open && inside(open, true)}
-        </DrawerContent>
-      </Drawer>
+            {inside(open, true)}
+          </FilterPhoneDrawer>
+        </Suspense>
+      )}
     </>
   );
 }

@@ -47,6 +47,7 @@ import { ConnectLine, ReportSection } from "../../components/report/Section.tsx"
 import { APP_NAME } from "../../components/shell/brand.tsx";
 import { PeriodLine, SiteHeader } from "../../components/site/SiteHeader.tsx";
 import { GlanceWithoutTraffic } from "../../components/site/traffic/GlanceWithoutTraffic.tsx";
+import { useToday } from "../../hooks/use-today.ts";
 import {
   type AnalyticsSearch,
   addValue,
@@ -87,7 +88,6 @@ import { plainNotes } from "../../lib/plain-notes.ts";
 import { useProjects } from "../../lib/projects.ts";
 import { analyticsSource, sourceMenu } from "../../lib/report-cards.ts";
 import { filterCountry } from "../../lib/source-icons.ts";
-import { today as todayIn } from "../../lib/sync-history.ts";
 import { PageContainer } from "../../ui/supabase/ui-patterns/src/PageContainer/index.tsx";
 import { FullListDialog, ListCard, type Opened } from "../analytics/cards.tsx";
 import { PageFilters } from "../analytics/filters.tsx";
@@ -143,12 +143,7 @@ function Traffic({ project }: { project: Project }) {
   const canEdit = useCanEdit(project);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = todayIn(tz, now);
+  const today = useToday(tz);
 
   const setChoice = useCallback(
     (change: Change) =>

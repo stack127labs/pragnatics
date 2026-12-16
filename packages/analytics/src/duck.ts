@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   BLOB,
   DuckDBBlobValue,
+  type DuckDBConnection,
   DuckDBInstance,
   DuckDBScalarFunction,
   type DuckDBVector,
@@ -13,6 +14,16 @@ import {
 } from "@duckdb/node-api";
 
 let instance: Promise<DuckDBInstance> | undefined;
+let functionsReady: Promise<void> | undefined;
+
+export interface PooledConnection {
+  db: DuckDBConnection;
+  /** Temp view cache keyed by table kind -> `${connector}:${dirSig}:${viewSql}`. */
+  views: Map<string, string>;
+}
+
+const idlePool: PooledConnection[] = [];
+const MAX_POOL = 16;
 
 /** A scalar function of one VARCHAR, run in JavaScript for each non-null value. */
 function jsFunction(
@@ -182,27 +193,67 @@ export function duckSettings(
   };
 }
 
-export function duck() {
+export function duck(options: { withFunctions?: boolean } = {}) {
   // All times are UTC, like Pragnatics' Postgres sessions; questions convert to
   // the project's time zone explicitly.
   instance ??= (async () => {
     const limits = duckSettings();
-    const made = await DuckDBInstance.create(":memory:", {
+    return DuckDBInstance.create(":memory:", {
       TimeZone: "UTC",
       memory_limit: limits.memoryLimit,
       threads: String(limits.threads),
       temp_directory: limits.tempDirectory,
     });
-    // Functions belong to the database: every later connection has them.
-    const first = await made.connect();
-    await addFunctions(first);
+  })();
+  const current = instance;
+  if (options.withFunctions === false) return current;
+  return (async () => {
+    const made = await current;
+    functionsReady ??= (async () => {
+      // Functions belong to the database: every later connection has them.
+      const first = await made.connect();
+      try {
+        await addFunctions(first);
+      } finally {
+        first.closeSync();
+      }
+    })();
+    await functionsReady;
     return made;
   })();
-  return instance;
 }
 
-export async function connect() {
-  return (await duck()).connect();
+export async function connect(options?: { withFunctions?: boolean }) {
+  return (await duck(options)).connect();
+}
+
+/**
+ * Checks out a DuckDB connection from the in-process pool, creating one when
+ * none is idle. Pooled connections remember which temp views they already
+ * bound so repeat queries against unchanged Parquet parts skip view creation.
+ */
+export async function acquirePooled(options?: {
+  withFunctions?: boolean;
+}): Promise<PooledConnection> {
+  // Ensure JS macros are installed before handing out a pooled reader connection.
+  const made = await duck(options);
+  const reused = idlePool.pop();
+  if (reused) return reused;
+  return { db: await made.connect(), views: new Map() };
+}
+
+/** Returns a healthy pooled connection (or closes it when the pool is full). */
+export function releasePooled(conn: PooledConnection, healthy = true) {
+  if (!healthy || idlePool.length >= MAX_POOL) {
+    conn.views.clear();
+    try {
+      conn.db.closeSync();
+    } catch {
+      // Ignore double-close errors.
+    }
+    return;
+  }
+  idlePool.push(conn);
 }
 
 /** A SQL string literal. */

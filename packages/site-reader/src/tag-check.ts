@@ -151,6 +151,7 @@ export const decodeEntities = (s: string) =>
 
 /** Elements whose content is text, never tags. */
 const RAW_TEXT = new Set(["script", "style", "textarea", "title", "xmp", "noscript", "iframe"]);
+const RAW_CLOSE_RES = new Map<string, RegExp>();
 
 const SPACE = new Set(["\t", "\n", "\f", "\r", " "]);
 
@@ -235,7 +236,11 @@ export function scanTags(html: string, wanted: ReadonlySet<string>) {
     if (closing) continue;
     if (wanted.has(name)) found.push({ name, attrs });
     if (RAW_TEXT.has(name)) {
-      const close = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi");
+      let close = RAW_CLOSE_RES.get(name);
+      if (!close) {
+        close = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi");
+        RAW_CLOSE_RES.set(name, close);
+      }
       close.lastIndex = i;
       i = close.exec(html)?.index ?? html.length;
     }

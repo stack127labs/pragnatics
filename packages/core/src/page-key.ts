@@ -40,15 +40,58 @@ export interface PageKeyResult {
  * letters outside A-Z is written in its ASCII (punycode) form, as browsers
  * send it, so `bücher.example` and `xn--bcher-kva.example` are one site.
  */
+const CLEAN_HOST_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
+const NON_ASCII_RE = /[^ -~]/;
+
 export function normalizeHost(host: string): string {
+  if (host.length > 0 && !host.startsWith("www.") && CLEAN_HOST_RE.test(host)) return host;
   let h = host.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.+$/, "");
-  if (/[^ -~]/.test(h))
+  if (NON_ASCII_RE.test(h))
     try {
       h = new URL(`http://${h}/`).hostname;
     } catch {
       // Not a hostname URL accepts: kept as written.
     }
   return h.replace(/^www\./, "");
+}
+
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const UTF8_ENCODER = new TextEncoder();
+
+interface CompiledSettings {
+  hostRef: readonly string[];
+  hostLen: number;
+  allowRef: readonly string[];
+  allowLen: number;
+  siteHosts: string[];
+  hostSet: Set<string>;
+  allowlist: Set<string> | null;
+}
+
+const compiledSettingsCache = new WeakMap<PageKeySettings, CompiledSettings>();
+
+function compileSettings(settings: PageKeySettings): CompiledSettings {
+  const cached = compiledSettingsCache.get(settings);
+  if (
+    cached &&
+    cached.hostRef === settings.hostnames &&
+    cached.hostLen === settings.hostnames.length &&
+    cached.allowRef === settings.queryAllowlist &&
+    cached.allowLen === settings.queryAllowlist.length
+  )
+    return cached;
+  const siteHosts = settings.hostnames.map(normalizeHost).filter(Boolean);
+  const compiled: CompiledSettings = {
+    hostRef: settings.hostnames,
+    hostLen: settings.hostnames.length,
+    allowRef: settings.queryAllowlist,
+    allowLen: settings.queryAllowlist.length,
+    siteHosts,
+    hostSet: new Set(siteHosts),
+    allowlist: settings.queryAllowlist.length > 0 ? new Set(settings.queryAllowlist) : null,
+  };
+  compiledSettingsCache.set(settings, compiled);
+  return compiled;
 }
 
 /** RFC 3986 unreserved characters: the same whether written plainly or encoded. */
@@ -126,9 +169,7 @@ export function canonicalPath(path: string, lowercase = false): string {
     if (length > 0 && bytes.length === length && bytes.every((b) => typeof b === "number")) {
       try {
         // ignoreBOM: an encoded U+FEFF is a character of the path, not a byte order mark.
-        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-          Uint8Array.from(bytes as number[]),
-        );
+        const text = UTF8_DECODER.decode(Uint8Array.from(bytes as number[]));
         literal(text);
         i += length;
         continue;
@@ -162,7 +203,8 @@ export function buildPageKey(
   url: { hostname?: string | null; path: string; query?: string | null },
   settings: PageKeySettings,
 ): PageKeyResult {
-  let path = url.path.split("#")[0] ?? "";
+  const hash = url.path.indexOf("#");
+  let path = hash >= 0 ? url.path.slice(0, hash) : url.path;
   let query = url.query;
   const mark = path.indexOf("?");
   if (mark >= 0) {
@@ -171,26 +213,32 @@ export function buildPageKey(
   }
   if (!path.startsWith("/")) path = `/${path}`;
   path = canonicalPath(path, settings.lowercasePaths);
-  path = path.replace(/\/{2,}/g, "/");
+  if (path.includes("//")) path = path.replace(/\/{2,}/g, "/");
   if (settings.mergeSlashes !== false) {
-    path = path.replace(/\/index\.html?$/i, "/");
-    if (path.length > 1) path = path.replace(/\/+$/, "");
+    if (
+      path.length >= 10 &&
+      (path.endsWith("l") || path.endsWith("L") || path.endsWith("m") || path.endsWith("M"))
+    )
+      path = path.replace(/\/index\.html?$/i, "/");
+    if (path.length > 1 && path.endsWith("/")) path = path.replace(/\/+$/, "");
   }
 
+  const compiled = compileSettings(settings);
   let key = path;
-  if (query && settings.queryAllowlist.length > 0) {
-    const allowed = new Set(settings.queryAllowlist);
-    const params = new URLSearchParams(query.replace(/^\?/, ""));
-    const kept = [...params.entries()]
-      .filter(([name]) => allowed.has(name))
-      .sort(([a], [b]) => a.localeCompare(b));
+  if (query && compiled.allowlist) {
+    const allowed = compiled.allowlist;
+    const raw = query.startsWith("?") ? query.slice(1) : query;
+    const params = new URLSearchParams(raw);
+    const kept: [string, string][] = [];
+    for (const entry of params.entries()) if (allowed.has(entry[0])) kept.push(entry);
+    if (kept.length > 1) kept.sort(([a], [b]) => a.localeCompare(b));
     if (kept.length > 0) key += `?${new URLSearchParams(kept).toString()}`;
   }
 
   const host = url.hostname ? normalizeHost(url.hostname) : "";
-  const siteHosts = settings.hostnames.map(normalizeHost).filter(Boolean);
+  const { siteHosts, hostSet } = compiled;
   if (siteHosts.length === 0 || host === "") return { pageKey: key, matched: true };
-  if (!siteHosts.includes(host)) return { pageKey: `${host}${key}`, matched: false };
+  if (!hostSet.has(host)) return { pageKey: `${host}${key}`, matched: false };
   const merged = settings.mergeHostnames !== false || host === siteHosts[0];
   return { pageKey: merged ? key : `${host}${key}`, matched: true };
 }
@@ -277,7 +325,7 @@ const hexDigit = (d: string) => (/[a-f]/i.test(d) ? `[${d.toUpperCase()}${d.toLo
  */
 export function keptParamNames(allowlist: readonly string[]): string {
   const encoded = (ch: string) =>
-    [...new TextEncoder().encode(ch)]
+    [...UTF8_ENCODER.encode(ch)]
       .map((b) => {
         const hex = b.toString(16).padStart(2, "0");
         return `%${hexDigit(hex[0] as string)}${hexDigit(hex[1] as string)}`;

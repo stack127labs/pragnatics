@@ -40,7 +40,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { Note } from "../../components/dashboard/Note.tsx";
 import { LinksSection } from "../../components/report/Links.tsx";
 import { InternalLinksCard, SiteBacklinks } from "../../components/report/LinksCards.tsx";
@@ -61,6 +61,7 @@ import { IndexBars } from "../../components/site/indexing/IndexBars.tsx";
 import { IndexTiles } from "../../components/site/indexing/IndexTiles.tsx";
 import { PeriodLine, SiteHeader } from "../../components/site/SiteHeader.tsx";
 import { answerOf, reloading } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import {
   type AnalyticsSearch,
   type Change,
@@ -72,12 +73,11 @@ import { rangeValue } from "../../lib/analytics-page.ts";
 import { api, type Project } from "../../lib/api.ts";
 import { BING_TIME_ZONE, bingParams, bingPeriodLine, noDataText } from "../../lib/bing-page.ts";
 import type { BingCrawlAnswer } from "../../lib/crawl.ts";
-import { rangeNameAndDates, resolveRange, todayIn as todayInZone } from "../../lib/date-range.ts";
+import { rangeNameAndDates, resolveRange } from "../../lib/date-range.ts";
 import { enginesOf } from "../../lib/group-dashboard.ts";
 import { findSection } from "../../lib/nav.ts";
 import { useProjects } from "../../lib/projects.ts";
 import { lastOf } from "../../lib/search-numbers.ts";
-import { today as todayIn } from "../../lib/sync-history.ts";
 import { PageContainer } from "../../ui/supabase/ui-patterns/src/PageContainer/index.tsx";
 import { SectionBoundary } from "../groups/cards.tsx";
 
@@ -109,12 +109,7 @@ function Indexing({ project, label }: { project: Project; label: string }) {
   const navigate = useNavigate();
   const tz = project.timeZone;
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = todayIn(tz, now);
+  const today = useToday(tz);
   const setChoice = useCallback(
     (change: Change) =>
       void navigate({
@@ -176,7 +171,7 @@ function Indexing({ project, label }: { project: Project; label: string }) {
   const meta = crawl.isPlaceholderData ? undefined : crawl.data?.meta;
   const known = crawl.data?.meta;
   const lastDay = known?.newestDay ?? undefined;
-  const bingToday = todayInZone(BING_TIME_ZONE, now);
+  const bingToday = useToday(BING_TIME_ZONE);
   const name = rangeNameAndDates(
     resolveRange(rangeValue(search, lastDay ?? bingToday), {
       today: bingToday,

@@ -16,7 +16,7 @@
 // address), which would turn GitHub's "Last 30 days" back into 90. A link
 // with a GitHub range (?range=7d) still opens on it.
 
-import { type KeyboardEvent, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, lazy, Suspense, useMemo, useRef, useState } from "react";
 import { ConnectorIcon } from "../../components/brand-icons.tsx";
 import {
   GITHUB_DAYS_TIP,
@@ -40,11 +40,22 @@ import {
   withGithubRange,
 } from "../../lib/github-search.ts";
 import { parseSearch } from "../../lib/search-params.ts";
+import { Skeleton } from "../../ui/supabase/src/components/shadcn/ui/skeleton.tsx";
 import { cn } from "../../ui/supabase/src/lib/utils/cn.ts";
-import { ActionsBody } from "./actions.tsx";
-import { ActivityBody } from "./activity.tsx";
 import { OverviewBody } from "./overview.tsx";
-import { ReachBody } from "./reach.tsx";
+
+const loadReach = () => import("./reach.tsx");
+const loadActivity = () => import("./activity.tsx");
+const loadActions = () => import("./actions.tsx");
+const ReachBody = lazy(() => loadReach().then((m) => ({ default: m.ReachBody })));
+const ActivityBody = lazy(() => loadActivity().then((m) => ({ default: m.ActivityBody })));
+const ActionsBody = lazy(() => loadActions().then((m) => ({ default: m.ActionsBody })));
+
+const preloadRepoTab = (id: RepoTab) => {
+  if (id === "reach") void loadReach();
+  else if (id === "activity") void loadActivity();
+  else if (id === "actions") void loadActions();
+};
 
 type RepoTab = "overview" | "reach" | "activity" | "actions";
 
@@ -116,20 +127,29 @@ export function GithubRepoPage({ project, connector }: { project: Project; conne
       <GithubNotes meta={repos.data?.meta} projectSlug={project.slug} />
       <RepoTabs tab={tab} onTab={setTab} />
       <div id="github-repo-panel" role="tabpanel" aria-labelledby={`github-repo-tab-${tab}`}>
-        {tab === "overview" ? (
-          <OverviewBody {...body} repoCount={1} repoTable={false} />
-        ) : tab === "reach" ? (
-          <ReachBody {...body} canReadTraffic={connector.github?.traffic !== false} />
-        ) : tab === "activity" ? (
-          <ActivityBody
-            {...body}
-            today={today}
-            issueState={issueState}
-            onIssueState={setIssueState}
-          />
-        ) : (
-          <ActionsBody {...body} />
-        )}
+        <Suspense
+          fallback={
+            <div className="flex flex-col gap-4" aria-busy>
+              <Skeleton className="h-72 w-full rounded-lg" />
+              <Skeleton className="h-56 w-full rounded-lg" />
+            </div>
+          }
+        >
+          {tab === "overview" ? (
+            <OverviewBody {...body} repoCount={1} repoTable={false} />
+          ) : tab === "reach" ? (
+            <ReachBody {...body} canReadTraffic={connector.github?.traffic !== false} />
+          ) : tab === "activity" ? (
+            <ActivityBody
+              {...body}
+              today={today}
+              issueState={issueState}
+              onIssueState={setIssueState}
+            />
+          ) : (
+            <ActionsBody {...body} />
+          )}
+        </Suspense>
       </div>
     </div>
   );
@@ -183,6 +203,8 @@ function RepoTabs({ tab, onTab }: { tab: RepoTab; onTab: (tab: RepoTab) => void 
               aria-selected={active}
               aria-controls="github-repo-panel"
               tabIndex={active ? 0 : -1}
+              onMouseEnter={() => preloadRepoTab(t.id)}
+              onFocus={() => preloadRepoTab(t.id)}
               onClick={() => onTab(t.id)}
               className={cn(
                 "flex h-10 shrink-0 items-center whitespace-nowrap rounded-t-sm border-b-2 text-sm transition-colors",

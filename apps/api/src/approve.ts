@@ -39,10 +39,16 @@ export function createApproval(options: { db: Database; auth: Auth; publicUrl: s
   const info = async (caller: Caller, oauthQuery: string): Promise<ApprovalInfo> => {
     const params = new URLSearchParams(oauthQuery);
     const clientId = params.get("client_id") ?? "";
-    const [client] = await db
-      .select({ name: schema.oauthClient.name, uri: schema.oauthClient.uri })
-      .from(schema.oauthClient)
-      .where(eq(schema.oauthClient.clientId, clientId));
+    const [[client], roles, allProjects] = await Promise.all([
+      db
+        .select({ name: schema.oauthClient.name, uri: schema.oauthClient.uri })
+        .from(schema.oauthClient)
+        .where(eq(schema.oauthClient.clientId, clientId)),
+      visibleProjects(db, caller),
+      db
+        .select({ id: schema.projects.id, name: schema.projects.name, slug: schema.projects.slug })
+        .from(schema.projects),
+    ]);
     const returnHost = (() => {
       try {
         return new URL(params.get("redirect_uri") ?? "").host || "this app";
@@ -50,12 +56,7 @@ export function createApproval(options: { db: Database; auth: Auth; publicUrl: s
         return "this app";
       }
     })();
-    const roles = await visibleProjects(db, caller);
-    const projects = (
-      await db
-        .select({ id: schema.projects.id, name: schema.projects.name, slug: schema.projects.slug })
-        .from(schema.projects)
-    )
+    const projects = allProjects
       .filter((p) => roles.has(p.id))
       .sort((a, b) => a.name.localeCompare(b.name));
     return {

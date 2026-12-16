@@ -14,32 +14,109 @@ import { ConnectorIcon } from "../components/brand-icons.tsx";
 import { APP_NAME } from "../components/shell/brand.tsx";
 import { connectorsQuery, isAd, isAnalytics, serviceName } from "../lib/connectors.ts";
 import { findSection, homeSection } from "../lib/nav.ts";
+import {
+  loadAdsPage,
+  loadAnalyticsPage,
+  loadBingPage,
+  loadGithubRepoPage,
+  loadGscPage,
+} from "../lib/preload.ts";
 import { useProjects } from "../lib/projects.ts";
 import { Button } from "../ui/supabase/src/components/Button/Button.tsx";
+import { Card } from "../ui/supabase/src/components/shadcn/ui/card.tsx";
+import { Skeleton } from "../ui/supabase/src/components/shadcn/ui/skeleton.tsx";
 import { EmptyStatePresentational } from "../ui/supabase/ui-patterns/src/EmptyStatePresentational/index.tsx";
 import { PageContainer } from "../ui/supabase/ui-patterns/src/PageContainer/index.tsx";
 
-const AnalyticsPage = lazy(() =>
-  import("./analytics/page.tsx").then((m) => ({ default: m.AnalyticsPage })),
-);
-const BingPage = lazy(() => import("./bing/page.tsx").then((m) => ({ default: m.BingPage })));
-const GscPage = lazy(() => import("./gsc/page.tsx").then((m) => ({ default: m.GscPage })));
-const AdsPage = lazy(() => import("./ads/page.tsx").then((m) => ({ default: m.AdsPage })));
+const AnalyticsPage = lazy(() => loadAnalyticsPage().then((m) => ({ default: m.AnalyticsPage })));
+const BingPage = lazy(() => loadBingPage().then((m) => ({ default: m.BingPage })));
+const GscPage = lazy(() => loadGscPage().then((m) => ({ default: m.GscPage })));
+const AdsPage = lazy(() => loadAdsPage().then((m) => ({ default: m.AdsPage })));
 const GithubRepoPage = lazy(() =>
-  import("./github/repo.tsx").then((m) => ({ default: m.GithubRepoPage })),
+  loadGithubRepoPage().then((m) => ({ default: m.GithubRepoPage })),
 );
+
+/** Instant skeleton shown while a connector screen chunk or connector metadata loads. */
+function ConnectorPageSkeleton({ title }: { title?: string }) {
+  return (
+    <div className="@container flex flex-col gap-4" aria-busy>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1.5">
+          {title ? (
+            <h1 className="text-2xl tracking-tight text-foreground">{title}</h1>
+          ) : (
+            <Skeleton className="h-8 w-44" />
+          )}
+          <Skeleton className="h-4 w-36" />
+        </div>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-8 w-44" />
+          <Skeleton className="h-8 w-28" />
+        </div>
+      </div>
+      <Card>
+        <div className="grid grid-cols-2 gap-px border-b bg-border @min-[560px]:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders have no identity
+            <div key={i} className="flex flex-col gap-2 bg-surface-100 p-3">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-6 w-24" />
+              <Skeleton className="h-3 w-16" />
+            </div>
+          ))}
+        </div>
+        <div className="p-3">
+          <Skeleton className="h-[260px] w-full" />
+        </div>
+      </Card>
+      <div className="grid grid-cols-1 gap-4 @min-[680px]:grid-cols-2">
+        <Card className="p-4">
+          <Skeleton className="mb-3 h-4 w-28" />
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: 6 }, (_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders have no identity
+              <Skeleton key={i} className="h-7 w-full" />
+            ))}
+          </div>
+        </Card>
+        <Card className="p-4">
+          <Skeleton className="mb-3 h-4 w-28" />
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: 6 }, (_, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders have no identity
+              <Skeleton key={i} className="h-7 w-full" />
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
 
 export function ConnectorData() {
   const { slug, connectorId } = useParams({ strict: false });
   const project = useProjects().find((p) => p.slug === slug);
   const { data } = useQuery({ ...connectorsQuery(project?.id ?? ""), enabled: !!project });
+  const summary = project?.connectors?.find((c) => c.id === connectorId);
   const connector = data?.connectors.find((c) => c.id === connectorId);
 
   useEffect(() => {
-    if (project && connector) document.title = `${connector.name} · ${project.name} · ${APP_NAME}`;
-  }, [project, connector]);
+    const shown = connector ?? summary;
+    if (project && shown) document.title = `${shown.name} · ${project.name} · ${APP_NAME}`;
+  }, [project, connector, summary]);
 
-  if (!project || !data) return null;
+  if (!project) return null;
+  if (!data) {
+    return (
+      <PageContainer
+        key={connectorId}
+        size="large"
+        className="px-4 py-6 md:px-6 md:py-10 xl:px-10 animate-in fade-in-0 duration-150 motion-reduce:animate-none"
+      >
+        <ConnectorPageSkeleton title={summary?.name} />
+      </PageContainer>
+    );
+  }
   // Removed from the project after the page opened (another tab, another
   // person): the list no longer has it.
   if (!connector) {
@@ -78,8 +155,7 @@ export function ConnectorData() {
         size="large"
         className="px-4 py-6 md:px-6 md:py-10 xl:px-10 animate-in fade-in-0 duration-150 motion-reduce:animate-none"
       >
-        {/* While its file loads the page stays blank, as every screen does. */}
-        <Suspense fallback={null}>
+        <Suspense fallback={<ConnectorPageSkeleton title={connector.name} />}>
           {connector.type === "bing" ? (
             <BingPage project={project} connector={connector} />
           ) : connector.type === "gsc" ? (

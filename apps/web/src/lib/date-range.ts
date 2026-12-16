@@ -47,14 +47,21 @@ export const countDays = (from: string, to: string) =>
 export const daysText = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 /** Today in a time zone: "2026-11-29". */
+const todayFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function todayIn(timeZone: string, now: number | Date = Date.now()): string {
   // en-CA writes dates as YYYY-MM-DD.
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  let fmt = todayFormatters.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    todayFormatters.set(timeZone, fmt);
+  }
+  return fmt.format(now);
 }
 
 /** The first day of `day`'s month, moved `months` months. */

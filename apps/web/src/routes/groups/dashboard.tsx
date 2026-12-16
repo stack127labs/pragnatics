@@ -32,7 +32,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ChartNoAxesColumn, FileText } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ChipDot, ChipRow, chipClass } from "../../components/report/Chips.tsx";
 import { useGlance } from "../../components/report/cards-data.ts";
 import { LinksSection } from "../../components/report/Links.tsx";
@@ -41,6 +41,7 @@ import { GlanceWithoutAnalytics } from "../../components/report/ReportGlance.tsx
 import { SearchCards } from "../../components/report/SearchCards.tsx";
 import { ConnectLine, ReportSection } from "../../components/report/Section.tsx";
 import { reloading } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import {
   addValue,
   type Change,
@@ -93,7 +94,6 @@ import {
   sourceMenu,
 } from "../../lib/report-cards.ts";
 import { filterCountry } from "../../lib/source-icons.ts";
-import { today as todayIn } from "../../lib/sync-history.ts";
 import { Button } from "../../ui/supabase/src/components/Button/Button.tsx";
 import { EmptyStatePresentational } from "../../ui/supabase/ui-patterns/src/EmptyStatePresentational/index.tsx";
 import { FullListDialog, ListCard, type Opened } from "../analytics/cards.tsx";
@@ -134,12 +134,7 @@ export function GroupDashboard({
   const navigate = route.useNavigate();
   const tz = project.timeZone;
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = todayIn(tz, now);
+  const today = useToday(tz);
 
   const setChoice = useCallback(
     (change: Change) =>
@@ -240,9 +235,9 @@ export function GroupDashboard({
         overview.data,
         reach.isPlaceholderData ? undefined : reach.data,
         hasFilters,
-        now,
+        reach.dataUpdatedAt || Date.now(),
       ),
-    [overview.data, reach.data, reach.isPlaceholderData, hasFilters, now],
+    [overview.data, reach.data, reach.dataUpdatedAt, reach.isPlaceholderData, hasFilters],
   );
   const glanceOverview = useMemo(
     () => ({ ...overview, data: floored }) as typeof overview,

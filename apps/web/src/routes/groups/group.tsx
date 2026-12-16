@@ -9,7 +9,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Pencil } from "lucide-react";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { EditorPage } from "../../components/manage/Manage.tsx";
 import { InfoTip } from "../../components/report/InfoTip.tsx";
 import { APP_NAME } from "../../components/shell/brand.tsx";
@@ -21,7 +21,9 @@ import { PageContainer } from "../../ui/supabase/ui-patterns/src/PageContainer/i
 import { ListState } from "../account-parts.tsx";
 import { GroupDashboard } from "./dashboard.tsx";
 import { useCanEdit } from "./parts.tsx";
-import { GroupSetup } from "./setup.tsx";
+
+const loadGroupSetup = () => import("./setup.tsx");
+const GroupSetup = lazy(() => loadGroupSetup().then((m) => ({ default: m.GroupSetup })));
 
 export function GroupPage() {
   const { slug, groupId } = useParams({ strict: false });
@@ -57,6 +59,12 @@ function GroupScreen({ project, group }: { project: Project; group: PageGroup })
   const canEdit = useCanEdit(project);
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [setupLoaded, setSetupLoaded] = useState(false);
+  const openEdit = () => {
+    setSetupLoaded(true);
+    setEditing(true);
+  };
+  const preloadSetup = () => void loadGroupSetup();
   // Only the rules on the page; the counts by how pages got in in its tooltip.
   const summary = groupSummary(group);
   const ruleLine = groupRuleLine(group);
@@ -73,7 +81,7 @@ function GroupScreen({ project, group }: { project: Project; group: PageGroup })
         project={project}
         group={group}
         canEdit={canEdit}
-        onEdit={() => setEditing(true)}
+        onEdit={openEdit}
         heading={
           <>
             <Link
@@ -95,7 +103,9 @@ function GroupScreen({ project, group }: { project: Project; group: PageGroup })
                   type="button"
                   aria-label="Edit group"
                   title="Edit group"
-                  onClick={() => setEditing(true)}
+                  onMouseEnter={preloadSetup}
+                  onFocus={preloadSetup}
+                  onClick={openEdit}
                   className="grid size-8 shrink-0 place-items-center rounded-md text-foreground-lighter transition-colors hover:bg-surface-200 hover:text-foreground focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground-muted"
                 >
                   <Pencil size={15} aria-hidden />
@@ -118,14 +128,18 @@ function GroupScreen({ project, group }: { project: Project; group: PageGroup })
           </>
         }
       />
-      {canEdit && (
-        <GroupSetup
-          project={project}
-          group={group}
-          open={editing}
-          onOpenChange={setEditing}
-          onDeleted={() => void navigate({ to: "/p/$slug/groups", params: { slug: project.slug } })}
-        />
+      {canEdit && (setupLoaded || editing) && (
+        <Suspense fallback={null}>
+          <GroupSetup
+            project={project}
+            group={group}
+            open={editing}
+            onOpenChange={setEditing}
+            onDeleted={() =>
+              void navigate({ to: "/p/$slug/groups", params: { slug: project.slug } })
+            }
+          />
+        </Suspense>
       )}
     </PageContainer>
   );

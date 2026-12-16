@@ -29,13 +29,12 @@ import { filtersBots } from "@pragnatics/core";
 import {
   type AnalyticsConnectorRow,
   analyticsConnector,
-  connectorsOfProject,
   type Database,
   inGroupSql,
-  projectPageRules,
+  pageRulesOf,
   schema,
 } from "@pragnatics/db";
-import { eq, type SQL, sql } from "drizzle-orm";
+import { asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { type CopyState, copyState } from "./copy-state.ts";
 import {
   column,
@@ -166,6 +165,12 @@ export interface StatsStores {
    * for one answer: never kept across requests.
    */
   lateShared?: Map<string, Promise<unknown>>;
+  /**
+   * Optional: request-scoped cache of picked project/connector/profile and
+   * meta objects shared across sub-queries of a single answer (never across requests).
+   */
+  sharedPicked?: Map<string, Promise<unknown>>;
+  sharedMeta?: Map<string, Promise<unknown>>;
 }
 
 export interface StatsQuery {
@@ -407,28 +412,43 @@ const host = (h: string) =>
     .toLowerCase()
     .replace(/^www\./, "");
 
+interface Picked {
+  tz: string;
+  /** The project's own time zone (`tz` is another one in a chart drawn in GA4's days), for notes. */
+  projectTz: string;
+  weekStart: WeekStart;
+  connector: Awaited<ReturnType<typeof analyticsConnector>>;
+  profile: CopyProfile;
+}
+
 /**
  * The project's time zone, the website analytics connector a question reads,
  * and what its counting copy holds.
  */
-async function pick(s: StatsStores, q: StatsQuery) {
-  const [project] = await s.db
-    .select({ tz: schema.projects.timeZone, weekStart: schema.projects.weekStart })
-    .from(schema.projects)
-    .where(eq(schema.projects.id, q.projectId));
-  if (!project) throw new Error(`No project with ID ${q.projectId}`);
-  const connector = await analyticsConnector(s.db, q.projectId, q.connector);
-  return {
-    tz: q.timeZone ?? project.tz,
-    /** The project's own time zone (`tz` is another one in a chart drawn in GA4's days), for notes. */
-    projectTz: project.tz,
-    weekStart: project.weekStart as WeekStart,
-    connector,
-    profile: await s.analytics.profile(connector.id),
-  };
+async function pick(s: StatsStores, q: StatsQuery): Promise<Picked> {
+  const cacheKey = `${q.projectId}:${q.connector ?? ""}:${q.timeZone ?? ""}`;
+  const cached = s.sharedPicked?.get(cacheKey) as Promise<Picked> | undefined;
+  if (cached) return cached;
+  const load: Promise<Picked> = (async () => {
+    const [[project], connector] = await Promise.all([
+      s.db
+        .select({ tz: schema.projects.timeZone, weekStart: schema.projects.weekStart })
+        .from(schema.projects)
+        .where(eq(schema.projects.id, q.projectId)),
+      analyticsConnector(s.db, q.projectId, q.connector),
+    ]);
+    if (!project) throw new Error(`No project with ID ${q.projectId}`);
+    return {
+      tz: q.timeZone ?? project.tz,
+      projectTz: project.tz,
+      weekStart: project.weekStart as WeekStart,
+      connector,
+      profile: await s.analytics.profile(connector.id),
+    };
+  })();
+  s.sharedPicked?.set(cacheKey, load);
+  return load;
 }
-
-type Picked = Awaited<ReturnType<typeof pick>>;
 
 /**
  * Whether a question reads raw days (one row per pageview), totals days (one
@@ -575,6 +595,12 @@ export async function firstRawAt(
   profile: CopyProfile,
   filterBots = false,
 ): Promise<number | undefined> {
+  // Fast path: profile.json caches the earliest non-bot raw instant (profile.ts).
+  if (filterBots && profile.raw.firstRawAt !== undefined) {
+    if (profile.raw.firstRawAt === null) return undefined;
+    const ms = Date.parse(profile.raw.firstRawAt);
+    return Number.isFinite(ms) ? ms : undefined;
+  }
   const end = profile.raw.from
     ? new Date(Date.parse(`${profile.raw.from}T00:00:00Z`) + 2 * 86_400_000)
     : null;
@@ -591,10 +617,12 @@ export async function firstRawAt(
     return row?.first ? Number(row.first) : undefined;
   };
   const scan = async (capped: boolean) => {
-    const found = [
-      await ask("pageviews", "viewed_at", capped),
-      await ask("events", "occurred_at", capped),
-    ].filter((t): t is number => t !== undefined && Number.isFinite(t));
+    const found = (
+      await Promise.all([
+        ask("pageviews", "viewed_at", capped),
+        ask("events", "occurred_at", capped),
+      ])
+    ).filter((t): t is number => t !== undefined && Number.isFinite(t));
     return found.length ? Math.min(...found) : undefined;
   };
   const fast = await scan(true);
@@ -608,7 +636,6 @@ async function resolve(
   q: StatsQuery,
   picked?: Awaited<ReturnType<typeof pick>>,
 ): Promise<Resolved> {
-  const { db } = s;
   const { tz, weekStart, connector, profile } = picked ?? (await pick(s, q));
   const currencies = profile.raw.currencies ?? [];
   const has = {
@@ -620,22 +647,20 @@ async function resolve(
   if (q.bounds) {
     // A raw part of a mixed range: exact instants, labelled with the project's days.
     const { start, end } = q.bounds;
-    const [b] = await db.execute<{ f: string; t: string; s: string; e: string }>(sql`
-      with x as (select (${start.day}::timestamp at time zone ${start.tz}) as f,
-        (${end.day}::timestamp at time zone ${end.tz}) as t)
-      select f, t, ((f at time zone ${tz})::date)::text as s,
-        (((t - interval '1 microsecond') at time zone ${tz})::date + 1)::text as e from x`);
-    if (!b) throw new Error("Database did not return the range");
+    const fromMs = dayStart(start.day, start.tz);
+    const toMs = dayStart(end.day, end.tz);
+    const sDay = today(tz, new Date(fromMs));
+    const eDay = addDays(today(tz, new Date(toMs - 1)), 1);
     return {
       projectId: q.projectId,
       connector,
       tz,
       weekStart,
       hosts: connector.hostnames.map(host),
-      range: { start: b.s, end: b.e },
+      range: { start: sDay, end: eDay },
       prev: null,
-      from: new Date(b.f),
-      to: new Date(b.t),
+      from: new Date(fromMs),
+      to: new Date(toMs),
       prevFrom: null,
       prevTo: null,
       now: q.now,
@@ -667,17 +692,12 @@ async function resolve(
   const zoneOn = connectorZoneOn(connector);
   const edges = rawEdges(profile.raw.days, range, tz, connectorTz, zoneOn);
   const prevEdges = prev ? rawEdges(profile.raw.days, prev, tz, connectorTz, zoneOn) : null;
-  const at = (d: DayStart | undefined) =>
-    d ? sql`(${d.day}::timestamp at time zone ${d.tz})` : sql`null::timestamptz`;
-  const [utc] = await db.execute<{
-    f: string;
-    t: string;
-    pf: string | null;
-    pt: string | null;
-  }>(sql`
-    select ${at(edges.start)} as f, ${at(edges.end)} as t,
-      ${at(prevEdges?.start)} as pf, ${at(prevEdges?.end)} as pt`);
-  if (!utc) throw new Error("Database did not return the range");
+  const fromDate = new Date(dayStart(edges.start.day, edges.start.tz));
+  const toDate = new Date(dayStart(edges.end.day, edges.end.tz));
+  const prevFromDate = prevEdges
+    ? new Date(dayStart(prevEdges.start.day, prevEdges.start.tz))
+    : null;
+  const prevToDate = prevEdges ? new Date(dayStart(prevEdges.end.day, prevEdges.end.tz)) : null;
   const now = leftOutMeta([edges.leftOut.start, edges.leftOut.end].filter((l) => l !== undefined));
   const was = leftOutMeta(
     [prevEdges?.leftOut.start, prevEdges?.leftOut.end].filter((l) => l !== undefined),
@@ -691,10 +711,10 @@ async function resolve(
     hosts: connector.hostnames.map(host),
     range,
     prev,
-    from: new Date(utc.f),
-    to: new Date(utc.t),
-    prevFrom: utc.pf ? new Date(utc.pf) : null,
-    prevTo: utc.pt ? new Date(utc.pt) : null,
+    from: fromDate,
+    to: toDate,
+    prevFrom: prevFromDate,
+    prevTo: prevToDate,
     now: q.now,
     has,
     currencies,
@@ -1298,13 +1318,25 @@ export function change(current: object, previous: object): Change {
   return out as Change;
 }
 
-async function meta({ db }: StatsStores, r: Resolved): Promise<Meta> {
+async function meta(s: StatsStores, r: Resolved): Promise<Meta> {
+  const { db } = s;
   const fmt = (range: DateRange, from: Date, to: Date) => ({
     start: range.start,
     end: lastDay(range.end),
     from: from.toISOString(),
     to: to.toISOString(),
   });
+  const fromDay = r.prev?.start ?? r.range.start;
+  const stateKey = `${r.connector.id}:${r.to.getTime()}:${fromDay}`;
+  let pair = s.sharedMeta?.get(stateKey) as Promise<[CopyState, number]> | undefined;
+  if (!pair) {
+    pair = Promise.all([
+      copyState(db, r.connector.id, r.to, r.now, fromDay),
+      analyticsWaiting({ db }, r.connector.id),
+    ]);
+    s.sharedMeta?.set(stateKey, pair);
+  }
+  const [copy, countingWaiting] = await pair;
   return {
     connector: {
       connectorId: r.connector.id,
@@ -1315,8 +1347,8 @@ async function meta({ db }: StatsStores, r: Resolved): Promise<Meta> {
     timeZone: r.tz,
     range: fmt(r.range, r.from, r.to),
     ...(r.prev && r.prevFrom && r.prevTo ? { previous: fmt(r.prev, r.prevFrom, r.prevTo) } : {}),
-    copy: await copyState(db, r.connector.id, r.to, r.now, r.prev?.start ?? r.range.start),
-    countingWaiting: await analyticsWaiting({ db }, r.connector.id),
+    copy,
+    countingWaiting,
     currency: r.currencies.length === 1 ? (r.currencies[0] as string) : null,
     ...(r.leftOut.unavailable.length ? { unavailable: r.leftOut.unavailable } : {}),
     ...(r.currencies.length > 1 || r.leftOut.notes.length
@@ -1339,6 +1371,8 @@ const lastDay = (end: string) =>
  * its page rules.
  */
 export async function listProjects({ db }: Pick<StatsStores, "db">, ids?: Set<string>) {
+  if (ids && ids.size === 0) return [];
+  const visibleIds = ids ? [...ids] : null;
   const rows = await db
     .select({
       id: schema.projects.id,
@@ -1350,24 +1384,60 @@ export async function listProjects({ db }: Pick<StatsStores, "db">, ids?: Set<st
       rawKeepMonths: schema.projects.rawKeepMonths,
     })
     .from(schema.projects)
+    .where(visibleIds ? inArray(schema.projects.id, visibleIds) : undefined)
     .orderBy(schema.projects.name);
-  return Promise.all(
-    rows
-      .filter((p) => !ids || ids.has(p.id))
-      .map(async (p) => ({
-        ...p,
-        hostnames: (await projectPageRules(db, p.id)).hostnames,
-        connectors: (await connectorsOfProject(db, p.id)).map(
-          ({ id, name, type, status, primary }) => ({
-            id,
-            name,
-            type,
-            status,
-            primary,
-          }),
-        ),
+  if (!rows.length) return [];
+  const projectIds = rows.map((p) => p.id);
+  const linked = await db
+    .select({
+      projectId: schema.projectConnectors.projectId,
+      id: schema.connectors.id,
+      name: schema.connectors.name,
+      type: schema.connectors.type,
+      status: schema.connectors.status,
+      primary: schema.projectConnectors.isPrimary,
+      hostnames: schema.connectors.hostnames,
+      lowercasePaths: schema.connectors.lowercasePaths,
+      queryAllowlist: schema.connectors.queryAllowlist,
+      mergeSlashes: schema.connectors.mergeSlashes,
+      mergeHostnames: schema.connectors.mergeHostnames,
+    })
+    .from(schema.projectConnectors)
+    .innerJoin(schema.connectors, eq(schema.connectors.id, schema.projectConnectors.connectorId))
+    .where(inArray(schema.projectConnectors.projectId, projectIds))
+    .orderBy(asc(schema.projectConnectors.createdAt), asc(schema.connectors.createdAt));
+  const byProject = new Map<string, typeof linked>();
+  for (const row of linked) {
+    let list = byProject.get(row.projectId);
+    if (!list) {
+      list = [];
+      byProject.set(row.projectId, list);
+    }
+    list.push(row);
+  }
+  const defaultRules = {
+    hostnames: [] as string[],
+    lowercasePaths: true,
+    queryAllowlist: [] as string[],
+    mergeSlashes: true,
+    mergeHostnames: false,
+  };
+  return rows.map((p) => {
+    const list = byProject.get(p.id) ?? [];
+    const primary = list.find((r) => r.primary);
+    const rules = primary ?? list.find((r) => r.type !== "github") ?? defaultRules;
+    return {
+      ...p,
+      hostnames: pageRulesOf(rules).hostnames,
+      connectors: list.map(({ id, name, type, status, primary: isPrimary }) => ({
+        id,
+        name,
+        type,
+        status,
+        primary: isPrimary,
       })),
-  );
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1382,9 +1452,20 @@ export interface Overview {
 }
 
 /** The headline numbers for a range, with the compared period when asked. */
-export async function overview(s: StatsStores, q: StatsQuery): Promise<Overview> {
+export async function overview(s0: StatsStores, q: StatsQuery): Promise<Overview> {
+  const s =
+    s0.sharedPicked && s0.sharedMeta
+      ? s0
+      : {
+          ...s0,
+          sharedPicked: s0.sharedPicked ?? new Map(),
+          sharedMeta: s0.sharedMeta ?? new Map(),
+        };
   const answer = await overviewOf(s, q);
-  const first = await firstDataMarks(s, q, answer.meta);
+  const [first, late] = await Promise.all([
+    firstDataMarks(s, q, answer.meta),
+    lateMarks(s, q, answer.meta),
+  ]);
   if (first.none) answer.current = unknownNumbers(answer.current);
   if ((first.noData || first.none) && answer.previous)
     answer.previous = unknownNumbers(answer.previous);
@@ -1392,7 +1473,7 @@ export async function overview(s: StatsStores, q: StatsQuery): Promise<Overview>
   // but a change against it would be a made-up jump ("↑1,874%").
   if ((first.noData || first.partial || first.none) && answer.change)
     answer.change = unknownNumbers(answer.change);
-  lateOverview(await lateMarks(s, q, answer.meta), answer, first);
+  lateOverview(late, answer, first);
   return answer;
 }
 
@@ -1644,7 +1725,18 @@ function label(key: string | undefined) {
  * data are zero. Compared steps line up by position: the first day with the
  * first day of the compared period.
  */
-export async function overTime(s: StatsStores, q: StatsQuery & { step?: Step }): Promise<OverTime> {
+export async function overTime(
+  s0: StatsStores,
+  q: StatsQuery & { step?: Step },
+): Promise<OverTime> {
+  const s =
+    s0.sharedPicked && s0.sharedMeta
+      ? s0
+      : {
+          ...s0,
+          sharedPicked: s0.sharedPicked ?? new Map(),
+          sharedMeta: s0.sharedMeta ?? new Map(),
+        };
   const answer = await overTimeOf(s, q);
   // Another connector's exact steps (compare-tool.ts): judged there, by this
   // connector's data, never by the steps' labels.
@@ -1655,8 +1747,7 @@ export async function overTime(s: StatsStores, q: StatsQuery & { step?: Step }):
   const local = today(answer.meta.timeZone, now);
   for (const p of answer.points)
     if (stepAfter(p.time, now.getTime(), local)) p.current = unknownNumbers(p.current);
-  await lateSteps(s, q, answer);
-  const first = await firstDataMarks(s, q, answer.meta);
+  const [, first] = await Promise.all([lateSteps(s, q, answer), firstDataMarks(s, q, answer.meta)]);
   if (first.at === undefined) return markIncomplete(answer, now);
   // Steps that end before the connector's first data have no numbers
   // (unknown), not zeros: a chart never draws months of 0 before a site was
@@ -1909,6 +2000,28 @@ async function overTimeOf(s: StatsStores, q0: StatsQuery & { step?: Step }): Pro
   // walked every 15 minutes and each step listed once, labelled with its first
   // local time: the half hour left after clocks go forward 30 minutes is
   // 02:30+11:00, the half hour repeated after they go back is 01:30+10:30.
+  const localCalendarSeries = (range: DateRange): { key: string; time: string }[] => {
+    const out: { key: string; time: string }[] = [];
+    if (step === "day") {
+      for (let d = range.start; d < range.end; d = addDays(d, 1)) {
+        const t = `${d}T00:00`;
+        out.push({ key: t, time: t });
+      }
+    } else if (step === "week") {
+      const dow = new Date(Date.parse(`${range.start}T00:00:00Z`)).getUTCDay();
+      const back = (dow - r.weekStart + 7) % 7;
+      for (let d = addDays(range.start, -back); d < range.end; d = addDays(d, 7)) {
+        const t = `${d}T00:00`;
+        out.push({ key: t, time: t });
+      }
+    } else {
+      for (let d = `${range.start.slice(0, 7)}-01`; d < range.end; d = nextMonthStart(d)) {
+        const t = `${d}T00:00`;
+        out.push({ key: t, time: t });
+      }
+    }
+    return out;
+  };
   const series = async (range: DateRange, from: Date, to: Date) =>
     step === "hour"
       ? await db.execute<{ key: string; time: string }>(sql`
@@ -1922,20 +2035,17 @@ async function overTimeOf(s: StatsStores, q0: StatsQuery & { step?: Step }): Pro
             select hour || '|' || off as key,
               to_char(min(b) at time zone ${r.tz}, 'YYYY-MM-DD"T"HH24:MI') || '|' || off as time
             from k group by hour, off order by min(b)`)
-      : (
-          await db.execute<{ time: string }>(sql`
-            select to_char(b, 'YYYY-MM-DD"T"HH24:MI') as time
-            from generate_series(${trunc(sql`${range.start}::timestamp`)},
-              ${range.end}::timestamp - interval '1 microsecond', ${sql.raw(`interval '1 ${step}'`)}) b`)
-        ).map((x) => ({ key: x.time, time: x.time }));
+      : localCalendarSeries(range);
   const [rows, m, times, prevTimes] = await Promise.all([
     counting,
     meta(s, r),
     series(r.range, r.from, r.to),
     r.prev && r.prevFrom && r.prevTo ? series(r.prev, r.prevFrom, r.prevTo) : [],
   ]);
+  const byPeriodKey = new Map<string, Counts>();
+  for (const x of rows) byPeriodKey.set(`${x.period}:${x.key}`, x);
   const find = (p: number, key: string | undefined) =>
-    rows.find((x) => x.period === p && x.key === key);
+    key === undefined ? undefined : byPeriodKey.get(`${p}:${key}`);
   return {
     meta: m,
     step,
@@ -2471,6 +2581,120 @@ const emptyRow = (shape: TopRow): TopRow =>
  * Page groups: a pageview counts in every group its page is in. Membership is
  * worked out once per distinct page, not per pageview.
  */
+/**
+ * Batched sparkline series for multiple page groups in ONE counting-copy query
+ * on pure raw ranges (cards.ts groupCards). Returns null when the range is not
+ * purely raw, letting groupCards fall back to per-group overTime().
+ */
+export async function batchRawGroupSeries(
+  s: StatsStores,
+  q: StatsQuery & { step: "day" | "week" | "month"; groupIds: string[] },
+): Promise<Map<
+  string,
+  { time: string; visitors: number | null; pageviews: number | null; incomplete?: true }[]
+> | null> {
+  if (!q.groupIds.length) return new Map();
+  const picked = await pick(s, q);
+  const way = route(q, picked);
+  if (way.days !== "raw") return null;
+  const r = await resolve(s, q, picked);
+  const step = q.step;
+  const unit = sql.raw(`'${step}'`);
+  const shift = step === "week" ? weekShiftDays(r.weekStart) : 0;
+  const shiftDays = sql.raw(`interval '${shift} days'`);
+  const trunc = (local: SQL) =>
+    shift
+      ? sql`(date_trunc('week', ${local} + ${shiftDays}) - ${shiftDays})`
+      : sql`date_trunc(${unit}, ${local})`;
+  const bucket = trunc(sql`p.viewed_at at time zone ${r.tz}`);
+  const idList = sql.join(
+    q.groupIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const [rows, m] = await Promise.all([
+    counted<{ gid: string; key: string; visitors: number; pageviews: number }>(
+      s,
+      r,
+      sql`
+        with v as materialized (
+          select p.visitor_id, p.page_key, ${bucket} as b
+          from pageviews p
+          where ${inRanges("p.viewed_at", r)} and ${notBot(r, "p")} and ${pageScopeSql(r, "p")}
+        ),
+        keys as (select distinct page_key from v),
+        member as (
+          select k.page_key, g.id as gid from keys k
+          join page_groups g on g.project_id = ${r.projectId} and g.id in (${idList})
+          where ${inGroupSql(sql.raw("k.page_key"), sql.raw("g.id"))}
+        )
+        select m.gid, strftime(v.b, '%Y-%m-%dT%H:%M') as key,
+          count(distinct v.visitor_id)::float8 as visitors,
+          count(*)::float8 as pageviews
+        from v join member m using (page_key)
+        group by m.gid, v.b`,
+      true,
+    ),
+    meta(s, r),
+  ]);
+  const times: string[] = [];
+  if (step === "day") {
+    for (let d = r.range.start; d < r.range.end; d = addDays(d, 1)) times.push(`${d}T00:00`);
+  } else if (step === "week") {
+    const dow = new Date(Date.parse(`${r.range.start}T00:00:00Z`)).getUTCDay();
+    const back = (dow - r.weekStart + 7) % 7;
+    for (let d = addDays(r.range.start, -back); d < r.range.end; d = addDays(d, 7))
+      times.push(`${d}T00:00`);
+  } else {
+    for (let d = `${r.range.start.slice(0, 7)}-01`; d < r.range.end; d = nextMonthStart(d))
+      times.push(`${d}T00:00`);
+  }
+  const byGid = new Map<string, Map<string, { visitors: number; pageviews: number }>>();
+  for (const row of rows) {
+    let inner = byGid.get(row.gid);
+    if (!inner) {
+      inner = new Map();
+      byGid.set(row.gid, inner);
+    }
+    inner.set(row.key, { visitors: Number(row.visitors), pageviews: Number(row.pageviews) });
+  }
+  const now = q.now ?? new Date();
+  const local = today(m.timeZone, now);
+  const first = await firstDataMarks(s, q, m);
+  const labeled = times.map((t) => label(t));
+  const ends = labeled.map((_, i) => labeled[i + 1] ?? m.range.to);
+  const out = new Map<
+    string,
+    { time: string; visitors: number | null; pageviews: number | null; incomplete?: true }[]
+  >();
+  for (const gid of q.groupIds) {
+    const inner = byGid.get(gid);
+    const points: OverTime["points"] = labeled.map((time, i) => {
+      const hit = inner?.get(times[i] as string);
+      const unknown =
+        stepAfter(time, now.getTime(), local) ||
+        (first.at !== undefined && stepBefore(ends[i], first));
+      return {
+        time,
+        current: {
+          visitors: unknown ? null : (hit?.visitors ?? 0),
+          pageviews: unknown ? null : (hit?.pageviews ?? 0),
+        } as Metrics,
+      };
+    });
+    const marked = markIncomplete({ meta: m, step, points }, now);
+    out.set(
+      gid,
+      marked.points.map((p) => ({
+        time: p.time,
+        visitors: p.current.visitors,
+        pageviews: p.current.pageviews,
+        ...(p.incomplete ? { incomplete: true as const } : {}),
+      })),
+    );
+  }
+  return out;
+}
+
 async function groupCounts(s: StatsStores, r: Resolved, filters: Filter[]): Promise<Counts[]> {
   const fresh = newVisitorParts(r);
   return counted<Counts>(
@@ -2557,7 +2781,13 @@ const DETAIL_LISTS: Breakdown[] = [
 ];
 
 /** Everything about one item: the overview, a chart and top lists, all filtered to it. */
-export async function detail(s: StatsStores, q0: DetailQuery) {
+export async function detail(s0: StatsStores, q0: DetailQuery) {
+  const s: StatsStores = {
+    ...s0,
+    sharedPicked: s0.sharedPicked ?? new Map(),
+    sharedMeta: s0.sharedMeta ?? new Map(),
+    lateShared: s0.lateShared ?? new Map(),
+  };
   const picked = await pick(s, q0);
   const way0 = route(q0, picked);
   // Mixed ranges, or a compared period of another kind: the overview, chart

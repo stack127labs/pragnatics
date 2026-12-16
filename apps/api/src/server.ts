@@ -204,11 +204,13 @@ import { createAppHandler } from "./app.ts";
 import { APPROVAL_EXPIRED, ApprovalProblem, createApproval } from "./approve.ts";
 import { serveIcon } from "./brand.ts";
 import { limitKey, rememberClientIp, resolveClientIp, type TrustProxy } from "./client-ip.ts";
+import { sendJsonBuffer } from "./compress.ts";
 import { connectorRoutes } from "./connectors.ts";
 import { createMcp } from "./mcp.ts";
 import { createPageChecker, type PageCheckerOptions } from "./page-check.ts";
 import { createPages, isPagePath, securityHeaders } from "./pages.ts";
 import { RateLimiter } from "./rate-limit.ts";
+import { ApiResponseCache, isCacheableProjectPath } from "./response-cache.ts";
 import { DEFAULT_COLLECT_PATH, DEFAULT_SCRIPT_PATH } from "./settings.ts";
 import {
   createSignInApi,
@@ -401,6 +403,13 @@ export function createApi(
   // Per address: everything. Per person: the API and the MCP.
   const perIp = new RateLimiter(600, 60_000);
   const perCaller = new RateLimiter(600, 60_000);
+  setInterval(() => {
+    perIp.sweep();
+    perCaller.sweep();
+  }, 60_000).unref();
+  const responseCache = new ApiResponseCache(db, stores.analytics);
+  const inflightUpdates = new Map<string, Promise<unknown>>();
+  const baseSecurityHeaders = Object.entries(securityHeaders(publicUrl));
   const trustProxy: TrustProxy = options.trustProxy ?? { mode: "none" };
   // Pragnatics' own tag: its script and hit addresses, answered before
   // anything else, by a module that can only add hits (tag.ts).
@@ -549,12 +558,14 @@ export function createApi(
     id: caller.userId,
     email: caller.email,
     name:
-      (
-        await db
-          .select({ name: schema.users.name })
-          .from(schema.users)
-          .where(eq(schema.users.id, caller.userId))
-      )[0]?.name ?? "",
+      caller.name !== undefined
+        ? caller.name
+        : ((
+            await db
+              .select({ name: schema.users.name })
+              .from(schema.users)
+              .where(eq(schema.users.id, caller.userId))
+          )[0]?.name ?? ""),
     isAdmin: caller.isAdmin,
     mustChangePassword: caller.mustChangePassword === true,
     via: caller.via,
@@ -866,10 +877,18 @@ export function createApi(
   route("GET", "/api/version", async () => ({ version }));
   // Whether the project's data changed, asked about once a minute by open pages,
   // with the running build so a page can offer to reload after a deploy.
-  read("GET", "/api/projects/:project/updates", async ({ params }) => ({
-    version,
-    ...(await projectUpdates(stores, project(params))),
-  }));
+  read("GET", "/api/projects/:project/updates", async ({ params }) => {
+    const id = project(params);
+    const running = inflightUpdates.get(id);
+    if (running) return running;
+    const task = projectUpdates(stores, id).then((u) => ({ version, ...u }));
+    inflightUpdates.set(id, task);
+    try {
+      return await task;
+    } finally {
+      if (inflightUpdates.get(id) === task) inflightUpdates.delete(id);
+    }
+  });
   // What each website analytics connector can show.
   read("GET", "/api/projects/:project/capabilities", async ({ params }) =>
     capabilities(stores, project(params)),
@@ -1142,20 +1161,28 @@ export function createApi(
   });
   read("GET", "/api/projects/:project/cards/groups", async ({ params, query }) => {
     // Page counts as the groups list counts them, from the same Source as the
-    // cards' visitors; the cards still answer without them.
+    // cards' visitors; run in parallel with groupCards and skip unused 30d pageviews.
+    const projectId = project(params);
     const source =
       query
         .get("source")
         ?.trim()
         .replace(/^connector:/, "") || undefined;
-    const counted = await groupNumbers(stores, project(params), source).catch(() => null);
-    const pages = new Map([...(counted?.numbers ?? new Map())].map(([id, n]) => [id, n.pages]));
-    return groupCards(stores, {
-      ...cardQuery(params, query),
-      limit: num(query, "limit"),
-      offset: num(query, "offset"),
-      pages,
-    });
+    const [counted, cards] = await Promise.all([
+      groupNumbers(stores, projectId, source, undefined, { skipPageviews: true }).catch(() => null),
+      groupCards(stores, {
+        ...cardQuery(params, query),
+        limit: num(query, "limit"),
+        offset: num(query, "offset"),
+      }),
+    ]);
+    if (counted?.numbers) {
+      for (const g of cards.groups) {
+        const n = counted.numbers.get(g.id);
+        if (n !== undefined) g.pages = n.pages;
+      }
+    }
+    return cards;
   });
 
   // Sitemaps of the project's Bing and Search Console connectors side by side.
@@ -1206,18 +1233,19 @@ export function createApi(
 
   // Page groups. :group is a group's ID or exact name.
   read("GET", "/api/projects/:project/groups", async ({ params, query }) => {
-    const groups = await listGroups(db, project(params));
-    if (query.get("numbers") === "false") return { groups };
+    const projectId = project(params);
+    if (query.get("numbers") === "false") return { groups: await listGroups(db, projectId) };
     // Each group's pages and pageviews in the last 30 days, counted for all
-    // groups at once; the list still answers when they can't be counted.
-    const counted = await groupNumbers(
-      stores,
-      project(params),
-      query.get("connector") ?? undefined,
-    ).catch((error: Error) => ({
-      numbers: null,
-      meta: { connector: null, range: null, copy: null, notes: [error.message] },
-    }));
+    // groups at once in parallel with the group list.
+    const [groups, counted] = await Promise.all([
+      listGroups(db, projectId),
+      groupNumbers(stores, projectId, query.get("connector") ?? undefined).catch(
+        (error: Error) => ({
+          numbers: null,
+          meta: { connector: null, range: null, copy: null, notes: [error.message] },
+        }),
+      ),
+    ]);
     return {
       groups: groups.map((g) => ({ ...g, numbers: counted.numbers?.get(g.id) ?? null })),
       meta: counted.meta,
@@ -1361,10 +1389,14 @@ export function createApi(
 
   // People in a project (managers and admins, signed in), and Pragnatics' admins,
   // who see every project without being members.
-  route("GET", "/api/projects/:project/members", async ({ caller, params }) => ({
-    members: await listMembers(db, caller, project(params)),
-    admins: await listAdmins(db, caller, project(params)),
-  }));
+  route("GET", "/api/projects/:project/members", async ({ caller, params }) => {
+    const projectId = project(params);
+    const [members, admins] = await Promise.all([
+      listMembers(db, caller, projectId),
+      listAdmins(db, caller, projectId),
+    ]);
+    return { members, admins };
+  });
   route("POST", "/api/projects/:project/members", async ({ caller, params, body }) => {
     const b = await body();
     const optional = (name: string) => {
@@ -1527,7 +1559,10 @@ export function createApi(
       if (caller.keyPurpose === "mcp") throw new McpOnlyKey();
       return caller;
     }
-    const caller = await callerFromSession(db, auth, toRequest(req, publicUrl).headers);
+    const cookieHeader = req.headers.cookie;
+    const headers = new Headers();
+    if (cookieHeader) headers.set("cookie", cookieHeader);
+    const caller = await callerFromSession(db, auth, headers);
     if (!caller)
       throw new Unauthorized(`Sign in, or send an API key as Authorization: Bearer ${KEY_PREFIX}…`);
     // A browser sends cookies to any site's form: changes must come from Pragnatics' own pages.
@@ -1556,11 +1591,8 @@ export function createApi(
 
   const api = async (req: IncomingMessage, res: ServerResponse, url: URL) => {
     const send = (status: number, value: unknown) => {
-      res.writeHead(status, {
-        "content-type": "application/json; charset=utf-8",
-        "cache-control": "no-store",
-      });
-      res.end(JSON.stringify(value));
+      const json = Buffer.from(JSON.stringify(value), "utf8");
+      sendJsonBuffer(req, res, status, { json }, { "cache-control": "no-store" });
     };
     try {
       if (url.pathname === "/api/health" && req.method === "GET") return send(200, { ok: true });
@@ -1573,7 +1605,8 @@ export function createApi(
           error: `Use ${matches.map((r) => r.method).join(" or ")} for ${url.pathname}`,
         });
       }
-      const caller = await callerOf(req, req.method !== "GET" && req.method !== "HEAD");
+      const isMutation = req.method !== "GET" && req.method !== "HEAD";
+      const caller = await callerOf(req, isMutation);
       if (!perCaller.allow(caller.userId))
         return send(429, { error: "Too many requests. Wait a minute and try again" });
       if (
@@ -1589,6 +1622,25 @@ export function createApi(
         if (params[k] && !/^[0-9a-f-]{36}$/i.test(params[k] ?? ""))
           throw new NotFound(`No ${k} with ID ${params[k]}`);
       res.setHeader("x-pragnatics-user", caller.userId);
+      const projectId = params.project;
+      if (!isMutation && projectId && isCacheableProjectPath(url.pathname, projectId)) {
+        // Verify RBAC BEFORE consulting the shared project response cache.
+        await requireRead(db, caller, projectId);
+        const { entry } = await responseCache.getOrCompute(
+          projectId,
+          url.pathname,
+          url.searchParams,
+          () =>
+            match.handler({
+              caller,
+              params,
+              query: url.searchParams,
+              body: async () => parseJson(await readRaw(req)),
+              req,
+            }),
+        );
+        return sendJsonBuffer(req, res, 200, entry, { "cache-control": "private, no-cache" });
+      }
       const answer = await match.handler({
         caller,
         params,
@@ -1596,6 +1648,15 @@ export function createApi(
         body: async () => parseJson(await readRaw(req)),
         req,
       });
+      if (isMutation) {
+        if (projectId) responseCache.bumpProject(projectId);
+        else responseCache.bumpAll();
+        if (
+          url.pathname.includes("/connectors") ||
+          (req.method === "DELETE" && projectId && url.pathname === `/api/projects/${projectId}`)
+        )
+          tag.invalidateSites();
+      }
       if (answer instanceof Redirect) {
         res.writeHead(302, { location: answer.location, "cache-control": "no-store" });
         res.end();
@@ -1749,24 +1810,28 @@ export function createApi(
   return async (req: IncomingMessage, res: ServerResponse) => {
     const started = performance.now();
     const url = new URL(req.url ?? "/", publicUrl);
-    for (const [k, v] of Object.entries(securityHeaders(publicUrl))) res.setHeader(k, v);
-    res.on(
-      "finish",
-      () =>
-        // Not each tag hit or script load: a busy site would fill the log.
-        tag.owns(url.pathname) ||
+    const isTag = tag.owns(url.pathname);
+    if (!isTag) {
+      for (const [k, v] of baseSecurityHeaders) res.setHeader(k, v);
+      res.on("finish", () =>
         log(
           `${req.method} ${url.pathname} ${res.statusCode} ${Math.round(performance.now() - started)}ms` +
             (res.getHeader("x-pragnatics-user")
               ? ` user ${res.getHeader("x-pragnatics-user")}`
               : ""),
         ),
-    );
+      );
+    }
     try {
       const ip = resolveClientIp(trustProxy, req);
       rememberClientIp(req, ip);
       // The tag's script and hits: their own per-address limit, nothing else shared.
-      if (tag.owns(url.pathname)) return await tag.handle(req, res, url);
+      if (isTag) {
+        res.setHeader("x-content-type-options", "nosniff");
+        if (publicUrl.startsWith("https://"))
+          res.setHeader("strict-transport-security", "max-age=31536000");
+        return await tag.handle(req, res, url);
+      }
       if (url.pathname !== "/api/health" && !perIp.allow(limitKey(ip))) {
         res.writeHead(429, { "content-type": "text/plain; charset=utf-8", "retry-after": "60" });
         return void res.end("Too many requests. Wait a minute and try again.");

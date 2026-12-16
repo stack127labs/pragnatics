@@ -12,7 +12,6 @@ import { type BingWeeks, bingSearchRange } from "./bing.ts";
 import type { GroupRange } from "./group-days.ts";
 import { GSC_INDEX_STATUSES, type GscIndexStatus, gscPageKeyStatuses } from "./gsc.ts";
 import { askedRange } from "./mixed.ts";
-import { projectWeekStartOf } from "./range.ts";
 import type { StatsStores } from "./stats.ts";
 
 type Db = StatsStores["db"];
@@ -175,53 +174,51 @@ export async function siteHealth(
   const part = options.part;
   if (part !== undefined && !SITE_HEALTH_PARTS.includes(part))
     throw new Error(`Unknown part ${part}: use one of ${SITE_HEALTH_PARTS.join(", ")}`);
-  const [project] = await db.select().from(projects).where(eq(projects.id, projectId));
+  const [[project], gscIds, bingIds, [state]] = await Promise.all([
+    db.select().from(projects).where(eq(projects.id, projectId)),
+    connectorIds(db, projectId, "gsc"),
+    connectorIds(db, projectId, "bing"),
+    db.execute<{ at: string | null }>(sql`
+      select sitemaps_read_at::text as at from site_reader_state where project_id = ${projectId}`),
+  ]);
   if (!project) throw new Error(`No project with ID ${projectId}`);
   const limit = Math.min(Math.max(options.limit ?? 10, 1), 100);
   const offset = Math.max(options.offset ?? 0, 0);
   const notes: string[] = [];
 
-  // Google: each inspected page key's best status (every Search Console connector).
-  const gscIds = await connectorIds(db, projectId, "gsc");
-  const statuses = gscIds.length ? await gscPageKeyStatuses(db, gscIds) : [];
-  // Bing: its weeks in the range, pages in its weekly top pages, pages with a crawl date.
-  const bingIds = await connectorIds(db, projectId, "bing");
-  // Only Bing's numbers have a range: with Bing it is resolved on Bing's
-  // search days, as its own pages do (presets end at Bing's newest day, "All
-  // time" starts at its first), so "in results" counts the weeks they count.
-  // Its weeks are the ones bing/totals counts too (the newest week every
-  // Bing connector has read).
   const asked = options.range ?? "last_30_days";
-  const bing = bingIds.length
-    ? await bingSearchRange(db, {
-        projectId,
-        ...(typeof asked === "string" ? { range: asked } : { from: asked.from, to: asked.to }),
-        now: options.now,
-      })
-    : null;
+  const [statuses, bing, newestCrawl] = await Promise.all([
+    gscIds.length ? gscPageKeyStatuses(db, gscIds) : Promise.resolve([]),
+    bingIds.length
+      ? bingSearchRange(db, {
+          projectId,
+          ...(typeof asked === "string" ? { range: asked } : { from: asked.from, to: asked.to }),
+          now: options.now,
+        })
+      : Promise.resolve(null),
+    bingIds.length
+      ? db.execute<{ count: number; day: string }>(sql`
+          select distinct on (connector_id) in_index as count, day::text as day from bing_crawl_daily
+          where connector_id in (${idList(bingIds)}) and in_index is not null
+          order by connector_id, day desc`)
+      : Promise.resolve([]),
+  ]);
   const range =
     bing?.range ??
     askedRange(
       { projectId, range: asked, now: options.now },
       project.timeZone,
       undefined,
-      await projectWeekStartOf(db, projectId),
+      (project.weekStart ?? 1) as 0 | 1 | 6,
     ).range;
   const weeks: (BingWeeks & { first: string | null; last: string | null }) | null =
     bing?.weeks ?? null;
   let inIndex: { count: number; day: string } | null = null;
-  if (bingIds.length) {
-    // Each Bing site's newest count, added up (one connector per site: they never overlap).
-    const newest = await db.execute<{ count: number; day: string }>(sql`
-      select distinct on (connector_id) in_index as count, day::text as day from bing_crawl_daily
-      where connector_id in (${idList(bingIds)}) and in_index is not null
-      order by connector_id, day desc`);
-    if (newest.length)
-      inIndex = {
-        count: newest.reduce((n, r) => n + Number(r.count), 0),
-        day: newest.map((r) => r.day).sort()[0] as string,
-      };
-  }
+  if (newestCrawl.length)
+    inIndex = {
+      count: newestCrawl.reduce((n, r) => n + Number(r.count), 0),
+      day: newestCrawl.map((r) => r.day).sort()[0] as string,
+    };
   const bingOn = bingIds.length > 0;
   const inResultsSql =
     bingOn && weeks?.first && weeks.last
@@ -239,14 +236,26 @@ export async function siteHealth(
       "The range holds no whole Bing week (Friday to Thursday), so bing.inResults is 0: pick a longer range.",
     );
 
-  // Every sitemap page with its site reader answer, Google's status and Bing's word.
-  const pagesCte = sql`
+  // Every sitemap page with its site reader answer, Google's status and Bing's word,
+  // materialized once for summary counts, attention list, and optional part slice.
+  const partWhere = part ? partSql(part) : null;
+  const rank = sql.raw(
+    `(case problems[1] ${PROBLEM_KEYS.map((k, i) => `when '${k}' then ${i}`).join(" ")} end)`,
+  );
+  const pageColumns = sql`page_key as "pageKey", url, problems, status,
+    (failures > 0) as "failedRead", google`;
+  const [combined] = await db.execute<
+    Record<string, number | string | null> & {
+      listed: (SiteHealthPage & Record<string, unknown>)[] | null;
+      partListed: (SiteHealthPage & Record<string, unknown>)[] | null;
+    }
+  >(sql`
     with gs as (
       select * from jsonb_to_recordset(${JSON.stringify(
         statuses.map((x) => ({ k: x.pageKey, st: x.status, d: x.day })),
       )}::jsonb) as g(k text, st text, d text)
     ),
-    p as materialized (
+    p as (
       select s.page_key, s.url, s.status, (s.redirect_to is not null) as moved,
         s.read_failures as failures, gs.st as google,
         gs.d as google_day,
@@ -256,7 +265,7 @@ export async function siteHealth(
       where s.project_id = ${projectId} and s.in_sitemap
     ),
     ps as (select p.*, ${sql.raw(sitePartSql({ status: "status", moved: "moved", failures: "failures" }))} as site_part from p),
-    q as (
+    q as materialized (
       select ps.*, array_remove(array[
         case when site_part = 'errors' then 'error' end,
         case when site_part = 'not_found' then 'not_found' end,
@@ -266,11 +275,7 @@ export async function siteHealth(
         case when site_part = 'redirects' then 'redirect' end
       ], null) as problems
       from ps
-    )`;
-  // The asked part's pages, exactly as its bar counts them.
-  const partWhere = part ? partSql(part) : null;
-  const [row] = await db.execute<Record<string, number | string | null>>(sql`
-    ${pagesCte}
+    )
     select count(*)::int as total,
       ${sql.join(
         STATUS_KEYS.map(
@@ -295,26 +300,23 @@ export async function siteHealth(
           (k) => sql`(count(*) filter (where ${k} = any(problems)))::int as ${sql.raw(`"a_${k}"`)}`,
         ),
         sql`, `,
-      )}
+      )},
+      (select coalesce(json_agg(t), '[]'::json) from (
+        select ${pageColumns} from q where cardinality(problems) > 0
+        order by ${rank}, page_key limit ${limit + 1} offset ${offset}
+      ) t) as listed,
+      ${
+        partWhere
+          ? sql`(select coalesce(json_agg(t), '[]'::json) from (
+              select ${pageColumns} from q where ${partWhere}
+              order by ${rank} nulls last, page_key limit ${limit + 1} offset ${offset}
+            ) t)`
+          : sql`'[]'::json`
+      } as "partListed"
     from q`);
-  const rank = sql.raw(
-    `(case problems[1] ${PROBLEM_KEYS.map((k, i) => `when '${k}' then ${i}`).join(" ")} end)`,
-  );
-  const pageColumns = sql`page_key as "pageKey", url, problems, status,
-    (failures > 0) as "failedRead", google`;
-  const listed = await db.execute<SiteHealthPage & Record<string, unknown>>(sql`
-    ${pagesCte}
-    select ${pageColumns} from q where cardinality(problems) > 0
-    order by ${rank}, page_key limit ${limit + 1} offset ${offset}`);
-  // Worst problem first; pages with none (rank null) last, by page key.
-  const partListed = partWhere
-    ? await db.execute<SiteHealthPage & Record<string, unknown>>(sql`
-    ${pagesCte}
-    select ${pageColumns} from q where ${partWhere}
-    order by ${rank} nulls last, page_key limit ${limit + 1} offset ${offset}`)
-    : [];
-  const [state] = await db.execute<{ at: string | null }>(sql`
-    select sitemaps_read_at::text as at from site_reader_state where project_id = ${projectId}`);
+  const row = combined;
+  const listed = (combined?.listed ?? []) as (SiteHealthPage & Record<string, unknown>)[];
+  const partListed = (combined?.partListed ?? []) as (SiteHealthPage & Record<string, unknown>)[];
 
   const n = (k: string) => Number(row?.[k] ?? 0);
   const total = n("total");

@@ -7,9 +7,10 @@
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { DuckDBConnection, DuckDBPreparedStatement } from "@duckdb/node-api";
+import type { AnalyticsKind } from "@pragnatics/db";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { connect, literal } from "./duck.ts";
+import { acquirePooled, literal, type PooledConnection, releasePooled } from "./duck.ts";
 import {
   analyticsDir,
   checkConnectorId,
@@ -22,6 +23,33 @@ import { type CopyProfile, readProfile } from "./profile.ts";
 import { analyticsReady } from "./writer.ts";
 
 const dialect = new PgDialect();
+const TABLE_BY_KIND = new Map<AnalyticsKind, Table>(TABLES.map((t) => [t.kind, t]));
+const TABLE_NAME_RE = new RegExp(`\\b(${TABLES.map((t) => t.kind).join("|")})\\b`, "gi");
+
+function referencedTables(sqlText: string): Table[] {
+  const seen = new Set<AnalyticsKind>();
+  const out: Table[] = [];
+  for (const m of sqlText.matchAll(TABLE_NAME_RE)) {
+    const kind = m[1]?.toLowerCase() as AnalyticsKind;
+    if (seen.has(kind)) continue;
+    seen.add(kind);
+    const t = TABLE_BY_KIND.get(kind);
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+async function fileSig(path: string): Promise<string | null> {
+  const s = await stat(path, { bigint: true }).catch(() => null);
+  return s ? `${s.ino}:${s.mtimeNs}:${s.ctimeNs}:${s.size}` : null;
+}
+
+interface FolderEntry {
+  sig: string;
+  files: PartFile[];
+  /** Late-column presence per full file path, populated lazily on first query. */
+  lateCols?: Map<string, Set<string>>;
+}
 
 /** A small table passed with a query, such as a project's page groups. */
 export interface ExtraTable {
@@ -40,6 +68,12 @@ export interface QueryOptions {
   /** UTC time ranges the question reads. Day files outside them are skipped. Omit for all days. */
   ranges?: [Date, Date][];
   /**
+   * Optional YYYY-MM months the question reads of month-split tables
+   * (totals_days, totals_breakdowns, totals_period_visitors, totals_day_state).
+   * Omit for all months.
+   */
+  months?: string[];
+  /**
    * The service's days a question reads of tables split per service day
    * (totals_hours): other days' files are skipped. Omit for all days.
    */
@@ -49,6 +83,7 @@ export interface QueryOptions {
 
 const DAY_MS = 86_400_000;
 const DAY_PART = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_PART = /^\d{4}-\d{2}$/;
 
 /** The files of the days that cover the ranges. */
 function daysFor(files: PartFile[], ranges: [Date, Date][] | undefined) {
@@ -58,6 +93,37 @@ function daysFor(files: PartFile[], ranges: [Date, Date][] | undefined) {
     for (let d = Math.floor(from.getTime() / DAY_MS) * DAY_MS; d < to.getTime(); d += DAY_MS)
       wanted.add(new Date(d).toISOString().slice(0, 10));
   return files.filter((f) => wanted.has(f.part));
+}
+
+/** Month files overlapping explicit months or ranges (with +/- 1 month safety buffer). */
+function monthsFor(
+  files: PartFile[],
+  months: string[] | undefined,
+  ranges: [Date, Date][] | undefined,
+) {
+  if (months) {
+    const wanted = new Set(months);
+    return files.filter((f) => !MONTH_PART.test(f.part) || wanted.has(f.part));
+  }
+  if (!ranges) return files;
+  const wanted = new Set<string>();
+  const pad = 32 * DAY_MS;
+  for (const [from, to] of ranges) {
+    const start = new Date(from.getTime() - pad);
+    const end = new Date(to.getTime() + pad);
+    let y = start.getUTCFullYear();
+    let m = start.getUTCMonth() + 1;
+    const ey = end.getUTCFullYear();
+    const em = end.getUTCMonth() + 1;
+    while (y < ey || (y === ey && m <= em)) {
+      wanted.add(`${y}-${String(m).padStart(2, "0")}`);
+      if (++m > 12) {
+        m = 1;
+        y++;
+      }
+    }
+  }
+  return files.filter((f) => !MONTH_PART.test(f.part) || wanted.has(f.part));
 }
 
 /**
@@ -78,30 +144,38 @@ const listOf = (files: string[]) => `[${files.map(literal).join(", ")}]`;
  * a question can tell "null" from "not written yet". One look at the files'
  * schemas (well under a millisecond for a table's month files).
  */
-async function withLate(db: DuckDBConnection, t: Table, files: string[]) {
+async function withLate(
+  db: DuckDBConnection,
+  t: Table,
+  files: string[],
+  folderEntry: FolderEntry | null,
+) {
   const late = t.columns.filter((c) => c.late);
   if (!files.length) return empty(t, ", false as late_absent");
-  const reader = await db.runAndReadAll(
-    `select file_name, name from parquet_schema(${listOf(files)})
-      where name in (${late.map((c) => literal(c.name)).join(", ")})`,
-  );
-  const present = new Map<string, Set<string>>();
-  for (const row of reader.getRows()) {
-    const file = String(row[0]);
-    let cols = present.get(file);
-    if (!cols) {
-      cols = new Set();
-      present.set(file, cols);
+  let present = folderEntry?.lateCols;
+  const missing = present ? files.filter((f) => !present?.has(f)) : files;
+  if (missing.length) {
+    const reader = await db.runAndReadAll(
+      `select file_name, name from parquet_schema(${listOf(missing)})
+        where name in (${late.map((c) => literal(c.name)).join(", ")})`,
+    );
+    present ??= new Map<string, Set<string>>();
+    for (const file of missing) present.set(file, new Set());
+    for (const row of reader.getRows()) {
+      const file = String(row[0]);
+      let cols = present.get(file);
+      if (!cols) {
+        cols = new Set();
+        present.set(file, cols);
+      }
+      cols.add(String(row[1]));
     }
-    cols.add(String(row[1]));
+    if (folderEntry) folderEntry.lateCols = present;
   }
-  // Group files by the exact subset of late columns they contain, so an older
-  // file that already has an earlier late column (such as engagement_ms) keeps
-  // it while only missing newer late columns (such as is_bot) read as null.
   const lateNames = late.map((c) => c.name);
   const groups = new Map<string, { cols: Set<string>; files: string[] }>();
   for (const file of files) {
-    const cols = present.get(file) ?? new Set<string>();
+    const cols = present?.get(file) ?? new Set<string>();
     const key = lateNames.filter((n) => cols.has(n)).join(",");
     let g = groups.get(key);
     if (!g) {
@@ -153,35 +227,89 @@ export class CountingCopyNotReady extends Error {
 
 export class AnalyticsEngine {
   readonly dir: string;
+  private readyCache = new Map<string, { sig: string; ready: boolean }>();
+  private profileCache = new Map<string, { sig: string; profile: CopyProfile }>();
+  private folderCache = new Map<string, FolderEntry>();
 
   constructor(dir = analyticsDir()) {
     this.dir = dir;
   }
 
+  private async isReady(connectorId: string): Promise<boolean> {
+    const connector = checkConnectorId(connectorId);
+    const sig = await fileSig(join(this.dir, connector, "manifest.json"));
+    if (!sig) {
+      this.readyCache.delete(connector);
+      return false;
+    }
+    const cached = this.readyCache.get(connector);
+    if (cached && cached.sig === sig) return cached.ready;
+    const ready = await analyticsReady(connector, this.dir);
+    this.readyCache.set(connector, { sig, ready });
+    return ready;
+  }
+
+  private async listFolder(
+    folder: string,
+    bypassCache: boolean,
+  ): Promise<{ sig: string; files: PartFile[]; entry: FolderEntry | null }> {
+    if (bypassCache) this.folderCache.delete(folder);
+    const sig = await fileSig(folder);
+    if (!sig) {
+      this.folderCache.delete(folder);
+      return { sig: "missing", files: [], entry: null };
+    }
+    if (!bypassCache) {
+      const cached = this.folderCache.get(folder);
+      if (cached && cached.sig === sig) {
+        return { sig, files: cached.files, entry: cached };
+      }
+    }
+    const files = liveFiles(await readdir(folder).catch(() => [] as string[]));
+    const entry: FolderEntry = { sig, files };
+    if (this.folderCache.size > 2000) this.folderCache.clear();
+    this.folderCache.set(folder, entry);
+    return { sig, files, entry };
+  }
+
   /**
-   * Makes the views. Each table's files go into `used` before its view is
-   * made: DuckDB opens the files when the view is made, so a refresh that
-   * removes one in between fails here, and the caller must already know
-   * which files to check before trying again.
+   * Makes only the views referenced by the query. Each table's files go into
+   * `used` before its view is made: DuckDB opens the files when the view is
+   * made, so a refresh that removes one in between fails here, and the caller
+   * must already know which files to check before trying again.
    */
   private async views(
-    db: DuckDBConnection,
+    pooled: PooledConnection,
+    needed: Table[],
     connectorId: string,
     ranges: [Date, Date][] | undefined,
     used: string[],
-    days?: string[],
+    days: string[] | undefined,
+    months: string[] | undefined,
+    bypassCache: boolean,
   ) {
+    if (!needed.length) return;
     const connector = checkConnectorId(connectorId);
-    for (const t of TABLES) {
-      const folder = join(this.dir, connector, t.kind);
-      const all = liveFiles(await readdir(folder).catch(() => [] as string[]));
+    const daySet = days ? new Set(days) : null;
+    const listings = await Promise.all(
+      needed.map(async (t) => {
+        const folder = join(this.dir, connector, t.kind);
+        const listed = await this.listFolder(folder, bypassCache);
+        return { t, folder, listed };
+      }),
+    );
+    const db = pooled.db;
+    for (const { t, folder, listed } of listings) {
+      const all = listed.files;
       const picked =
-        t.split === "block" || "month" in t.split
+        t.split === "block"
           ? all
-          : "day" in t.split
-            ? // Day parts only (a file of another split is not this layout's).
-              all.filter((f) => DAY_PART.test(f.part) && (!days || days.includes(f.part)))
-            : daysFor(all, ranges);
+          : "month" in t.split
+            ? monthsFor(all, months, ranges)
+            : "day" in t.split
+              ? // Day parts only (a file of another split is not this layout's).
+                all.filter((f) => DAY_PART.test(f.part) && (!daySet || daySet.has(f.part)))
+              : daysFor(all, ranges);
       const files = picked.map((f) => join(folder, f.name));
       used.push(...files);
       const names = t.columns.map((c) => c.name).join(", ");
@@ -190,8 +318,11 @@ export class AnalyticsEngine {
         ? files.length
           ? `select ${names} from read_parquet(${listOf(files)})`
           : empty(t)
-        : await withLate(db, t, files);
+        : await withLate(db, t, files, listed.entry);
+      const viewKey = `${connector}:${listed.sig}:${query}`;
+      if (!bypassCache && pooled.views.get(t.kind) === viewKey) continue;
       await db.run(`create or replace temp view ${t.kind} as ${query}`);
+      pooled.views.set(t.kind, viewKey);
     }
   }
 
@@ -238,8 +369,17 @@ export class AnalyticsEngine {
    * and breakdowns they have. Refused like a query while the copy is building.
    */
   async profile(connectorId: string): Promise<CopyProfile> {
-    if (!(await analyticsReady(connectorId, this.dir))) throw new CountingCopyNotReady(connectorId);
-    return readProfile(join(this.dir, checkConnectorId(connectorId)));
+    if (!(await this.isReady(connectorId))) throw new CountingCopyNotReady(connectorId);
+    const connector = checkConnectorId(connectorId);
+    const copyDir = join(this.dir, connector);
+    const sig = await fileSig(join(copyDir, "profile.json"));
+    if (sig) {
+      const cached = this.profileCache.get(connector);
+      if (cached && cached.sig === sig) return cached.profile;
+    }
+    const profile = await readProfile(copyDir);
+    if (sig) this.profileCache.set(connector, { sig, profile });
+    return profile;
   }
 
   /**
@@ -268,8 +408,15 @@ export class AnalyticsEngine {
     query: SQL,
     options: QueryOptions = {},
   ): Promise<T[]> {
-    if (!(await analyticsReady(connectorId, this.dir))) throw new CountingCopyNotReady(connectorId);
-    return this.run<T>(query, options.tables, connectorId, options.ranges, options.days);
+    if (!(await this.isReady(connectorId))) throw new CountingCopyNotReady(connectorId);
+    return this.run<T>(
+      query,
+      options.tables,
+      connectorId,
+      options.ranges,
+      options.days,
+      options.months,
+    );
   }
 
   /**
@@ -290,11 +437,21 @@ export class AnalyticsEngine {
     connectorId?: string,
     ranges?: [Date, Date][],
     days?: string[],
+    months?: string[],
   ): Promise<T[]> {
     for (let tries = 1; ; tries++) {
       const used: string[] = [];
       try {
-        return await this.runOnce<T>(query, tables, connectorId, ranges, used, days);
+        return await this.runOnce<T>(
+          query,
+          tables,
+          connectorId,
+          ranges,
+          used,
+          days,
+          months,
+          tries > 1,
+        );
       } catch (error) {
         if (tries >= READ_TRIES || !used.length) throw error;
         const gone = await Promise.all(
@@ -316,12 +473,18 @@ export class AnalyticsEngine {
     connectorId: string | undefined,
     ranges: [Date, Date][] | undefined,
     used: string[],
-    days?: string[],
+    days: string[] | undefined,
+    months: string[] | undefined,
+    bypassCache: boolean,
   ): Promise<T[]> {
     const { sql: text, params } = dialect.sqlToQuery(query);
-    const db = await connect();
+    const needed = connectorId ? referencedTables(text) : [];
+    const pooled = await acquirePooled();
+    const db = pooled.db;
+    let healthy = true;
     try {
-      if (connectorId) await this.views(db, connectorId, ranges, used, days);
+      if (connectorId)
+        await this.views(pooled, needed, connectorId, ranges, used, days, months, bypassCache);
       await this.extras(db, tables);
       const statement = await db.prepare(text);
       bind(statement, params);
@@ -334,8 +497,21 @@ export class AnalyticsEngine {
         });
         return out as T;
       });
+    } catch (err) {
+      healthy = false;
+      throw err;
     } finally {
-      db.closeSync();
+      if (healthy && tables) {
+        try {
+          for (const [name, t] of Object.entries(tables)) {
+            await db.run(`drop table if exists ${name}`);
+            if (t.split) await db.run(`drop table if exists ${name}__joined`);
+          }
+        } catch {
+          healthy = false;
+        }
+      }
+      releasePooled(pooled, healthy);
     }
   }
 }

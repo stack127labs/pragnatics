@@ -85,6 +85,7 @@ import { meQuery } from "./lib/me.ts";
 import { findSection, GITHUB_SECTION_KEYS, homeSection, SITE_SECTION_KEYS } from "./lib/nav.ts";
 import { groupsQuery } from "./lib/page-groups.ts";
 import { parsePageReportSearch, timeFrameOf } from "./lib/page-report-search.ts";
+import { preloadChartForRoute, preloadConnectorScreen } from "./lib/preload.ts";
 import { projectsQuery } from "./lib/projects.ts";
 import { queryClient } from "./lib/query.ts";
 import { parseSearch, stringifySearch } from "./lib/search-params.ts";
@@ -142,19 +143,31 @@ const GITHUB_SCREENS: Record<string, ReturnType<typeof screen>> = {
 /** Not found, shown by the root route (outside every shell; it picks its own). */
 const notFoundHere = () => notFound({ routeId: rootRouteId });
 
-// fetchQuery (not ensureQueryData): a list older than the query's stale time is
-// fetched again, so new or removed projects show on the next navigation.
-const loadProjects = async () => (await queryClient.fetchQuery(projectsQuery)).projects;
+// Never block navigation on a background project-list refresh: return cached
+// projects immediately and refresh in the background if stale.
+const loadProjects = async () => {
+  const cached = queryClient.getQueryData(projectsQuery.queryKey);
+  if (cached) {
+    const state = queryClient.getQueryState(projectsQuery.queryKey);
+    if (!state || Date.now() - state.dataUpdatedAt > 60_000)
+      void queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey });
+    return cached.projects;
+  }
+  return (await queryClient.ensureQueryData(projectsQuery)).projects;
+};
 
 const rootRoute = createRootRoute({
   component: Outlet,
   errorComponent: RouteError,
   notFoundComponent: NotFound,
-  // Start loading every matched screen's file now, alongside the data the
-  // routes below wait for (the router would otherwise load them after it).
+  // Start loading every matched screen's file (and chart chunk for chart screens)
+  // now, alongside the data the routes below wait for.
   beforeLoad: ({ matches }) => {
     const routes = router.routesById as Record<string, AnyRoute>;
-    for (const match of matches) void routes[match.routeId]?.options.component?.preload?.();
+    for (const match of matches) {
+      void routes[match.routeId]?.options.component?.preload?.();
+      preloadChartForRoute(match.routeId);
+    }
   },
 });
 
@@ -252,7 +265,12 @@ const projectRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/p/$slug",
   beforeLoad: async ({ params }) => {
-    const project = (await loadProjects()).find((p) => p.slug === params.slug);
+    let project = (await loadProjects()).find((p) => p.slug === params.slug);
+    // A cached list may miss a project created in another tab: ask once more before 404.
+    if (!project) {
+      const fresh = (await queryClient.fetchQuery({ ...projectsQuery, staleTime: 0 })).projects;
+      project = fresh.find((p) => p.slug === params.slug);
+    }
     // Not one of this person's projects.
     if (!project) throw notFoundHere();
     return { project };
@@ -306,6 +324,13 @@ const addConnectorRoute = createRoute({
 /** The connector, or Not found when the project doesn't use it. */
 async function connectorInProject(project: Project, connectorId: string) {
   const query = connectorsQuery(project.id);
+  // Check the project's already-loaded connector summaries first for 0ms transitions,
+  // while kicking off the full connectors list prefetch in the background.
+  const known = project.connectors?.find((c) => c.id === connectorId);
+  if (known) {
+    void queryClient.prefetchQuery(query);
+    return known;
+  }
   const find = (data: { connectors: { id: string; type: ConnectorType }[] }) =>
     data.connectors.find((c) => c.id === connectorId);
   // A cached list may miss a connector added in another tab: ask once more.
@@ -420,6 +445,8 @@ const connectorDataRoute = createRoute({
   validateSearch: parseAnalyticsSearch,
   beforeLoad: async ({ params, context, search, location, cause }) => {
     const connector = await connectorInProject(context.project, params.connectorId);
+    // Preload the exact inner connector screen and chart bundle (on hover too!).
+    preloadConnectorScreen(connector.type);
     if (cause === "preload" || !TIMED.has(connector.type)) return;
     if (lastMove === "BACK" || lastMove === "FORWARD" || lastMove === "GO") return;
     if (router.state.resolvedLocation?.pathname === location.pathname) return;
@@ -456,6 +483,7 @@ const groupsRoute = createRoute({
   validateSearch: parseAnalyticsSearch,
   beforeLoad: ({ context, search, location, cause }) => {
     if (context.project.type !== "website") throw notFoundHere();
+    void queryClient.prefetchQuery(groupsQuery(context.project.id));
     if (cause === "preload") return;
     if (lastMove === "BACK" || lastMove === "FORWARD" || lastMove === "GO") return;
     if (router.state.resolvedLocation?.pathname === location.pathname) return;

@@ -489,7 +489,15 @@ export function liveFiles(names: string[]): PartFile[] {
       continue;
     }
     const gens = new Map<number, PartFile[]>();
-    for (const f of files) gens.set(f.gen as number, [...(gens.get(f.gen as number) ?? []), f]);
+    for (const f of files) {
+      const gen = f.gen as number;
+      let list = gens.get(gen);
+      if (!list) {
+        list = [];
+        gens.set(gen, list);
+      }
+      list.push(f);
+    }
     const complete = [...gens.entries()]
       .filter(([, list]) => {
         const count = list[0]?.count ?? 0;

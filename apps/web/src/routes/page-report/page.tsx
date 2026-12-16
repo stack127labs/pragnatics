@@ -34,6 +34,7 @@ import { InternalLinksCard } from "../../components/report/LinksCards.tsx";
 import { RevenueBlocks } from "../../components/report/RevenueBlocks.tsx";
 import { SearchCards } from "../../components/report/SearchCards.tsx";
 import { APP_NAME } from "../../components/shell/brand.tsx";
+import { useToday } from "../../hooks/use-today.ts";
 import { type Change, compareOf, withChoice } from "../../lib/analytics.ts";
 import { periodLine, rangeValue } from "../../lib/analytics-page.ts";
 import type { Project } from "../../lib/api.ts";
@@ -72,7 +73,7 @@ import {
   searchSource,
   sourceMenu,
 } from "../../lib/report-cards.ts";
-import { today as todayIn } from "../../lib/sync-history.ts";
+import { Card } from "../../ui/supabase/src/components/shadcn/ui/card.tsx";
 import { Skeleton } from "../../ui/supabase/src/components/shadcn/ui/skeleton.tsx";
 import { cn } from "../../ui/supabase/src/lib/utils/cn.ts";
 import { EmptyStatePresentational } from "../../ui/supabase/ui-patterns/src/EmptyStatePresentational/index.tsx";
@@ -112,12 +113,7 @@ function PageReportScreen({ project }: { project: Project }) {
     document.title = `${page ? `${page} · ` : ""}Page report · ${project.name} · ${APP_NAME}`;
   }, [page, project.name]);
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = todayIn(tz, now);
+  const today = useToday(tz);
 
   const [recent, setRecent] = useState(() => readRecent(project.id));
   const open = useCallback(
@@ -259,6 +255,43 @@ function HeaderSkeleton({ still = false }: { still?: boolean }) {
         <ChipRow loading />
       </header>
       <JumpLinks disabled />
+      {!still && (
+        <>
+          <Card>
+            <div className="grid grid-cols-2 gap-px border-b bg-border @min-[560px]:grid-cols-4">
+              {Array.from({ length: 4 }, (_, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders have no identity
+                <div key={i} className="flex flex-col gap-2 bg-surface-100 p-3">
+                  <Skeleton className="h-3 w-20" />
+                  <Skeleton className="h-6 w-24" />
+                  <Skeleton className="h-3 w-16" />
+                </div>
+              ))}
+            </div>
+            <div className="p-3">
+              <Skeleton className="h-[240px] w-full" />
+            </div>
+          </Card>
+          <div className="grid grid-cols-1 gap-4 @min-[680px]:grid-cols-2">
+            <Card className="p-4">
+              <Skeleton className="mb-3 h-4 w-32" />
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-6 w-full" />
+                <Skeleton className="h-6 w-5/6" />
+                <Skeleton className="h-6 w-2/3" />
+              </div>
+            </Card>
+            <Card className="p-4">
+              <Skeleton className="mb-3 h-4 w-32" />
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-6 w-full" />
+                <Skeleton className="h-6 w-4/5" />
+                <Skeleton className="h-6 w-3/4" />
+              </div>
+            </Card>
+          </div>
+        </>
+      )}
     </div>
   );
 }

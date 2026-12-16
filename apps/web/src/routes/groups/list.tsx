@@ -19,16 +19,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Layers, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Failed } from "../../components/dashboard/Failed.tsx";
 import { Note } from "../../components/dashboard/Note.tsx";
-import { chipBase, chipTone } from "../../components/dashboard/QuickGlance.tsx";
 import { Sparkline } from "../../components/dashboard/Sparkline.tsx";
 import { useGroupCards } from "../../components/report/cards-data.ts";
 import { HoverTip, NumberText } from "../../components/report/InfoTip.tsx";
 import { SourceLabel } from "../../components/report/SourceLabel.tsx";
 import { APP_NAME } from "../../components/shell/brand.tsx";
 import { reloading, useDelayedBusy, useHeldHeight } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import { type Change, compareOf, customError, withChoice } from "../../lib/analytics.ts";
 import { periodLine, rangeValue } from "../../lib/analytics-page.ts";
 import type { Project } from "../../lib/api.ts";
@@ -45,12 +45,12 @@ import {
   shownDaysOf,
 } from "../../lib/cards.ts";
 import { rangeNameAndDates, resolveRange } from "../../lib/date-range.ts";
+import { chipBase, chipTone } from "../../lib/glance-styles.ts";
 import { groupsQuery, siteNoteQuery } from "../../lib/page-groups.ts";
 import { plainNotes } from "../../lib/plain-notes.ts";
 import { useProjects } from "../../lib/projects.ts";
 import { changeChip } from "../../lib/quick-glance.ts";
 import { sourceMenu } from "../../lib/report-cards.ts";
-import { today as todayIn } from "../../lib/sync-history.ts";
 import { Button } from "../../ui/supabase/src/components/Button/Button.tsx";
 import { Card } from "../../ui/supabase/src/components/shadcn/ui/card.tsx";
 import { Skeleton } from "../../ui/supabase/src/components/shadcn/ui/skeleton.tsx";
@@ -59,7 +59,9 @@ import { EmptyStatePresentational } from "../../ui/supabase/ui-patterns/src/Empt
 import { PageContainer } from "../../ui/supabase/ui-patterns/src/PageContainer/index.tsx";
 import { ControlsHeader } from "../analytics/controls.tsx";
 import { useCanEdit } from "./parts.tsx";
-import { GroupSetup } from "./setup.tsx";
+
+const loadGroupSetup = () => import("./setup.tsx");
+const GroupSetup = lazy(() => loadGroupSetup().then((m) => ({ default: m.GroupSetup })));
 
 /** What a page group is, in one line. */
 export const GROUPS_LINE =
@@ -87,18 +89,13 @@ function Groups({ project }: { project: Project }) {
   const go = route.useNavigate();
   const tz = project.timeZone;
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = todayIn(tz, now);
+  const today = useToday(tz);
   const setChoice = useCallback(
     (change: Change) => void go({ search: (prev) => withChoice(prev, change), resetScroll: false }),
     [go],
   );
 
-  // Names first (quick): the empty state and how many cards to hold places for.
+  // Fetch group metadata and card numbers in parallel so the list loads in one roundtrip.
   const groups = useQuery(groupsQuery(project.id));
   const list = groups.data?.groups ?? [];
   const [offset, setOffset] = useState(0);
@@ -109,7 +106,7 @@ function Groups({ project }: { project: Project }) {
     offset: String(offset),
     ...(tool ? { source: tool.id } : {}),
   });
-  const cards = useGroupCards(project.id, list.length ? params : null);
+  const cards = useGroupCards(project.id, groups.isPending || list.length > 0 ? params : null);
   const answer = cards.data;
   const compare = compareOf(search);
   // The days the list shows: search clicks counted over other days say which.
@@ -132,6 +129,12 @@ function Groups({ project }: { project: Project }) {
   }, [offset, total]);
 
   const [creating, setCreating] = useState(false);
+  const [setupLoaded, setSetupLoaded] = useState(false);
+  const openCreate = () => {
+    setSetupLoaded(true);
+    setCreating(true);
+  };
+  const preloadSetup = () => void loadGroupSetup();
   const site = useQuery(siteNoteQuery(project.id));
   // Custom days to fix ("From must be on or before To."): said in the cards'
   // place; nothing is asked, so nothing is loading.
@@ -193,7 +196,9 @@ function Groups({ project }: { project: Project }) {
                 size="tiny"
                 icon={<Plus />}
                 className="h-8 shrink-0"
-                onClick={() => setCreating(true)}
+                onMouseEnter={preloadSetup}
+                onFocus={preloadSetup}
+                onClick={openCreate}
               >
                 New group
               </Button>
@@ -240,7 +245,13 @@ function Groups({ project }: { project: Project }) {
               className="border-0 bg-transparent px-0 py-0"
             >
               {canEdit && (
-                <Button type="button" variant="default" onClick={() => setCreating(true)}>
+                <Button
+                  type="button"
+                  variant="default"
+                  onMouseEnter={preloadSetup}
+                  onFocus={preloadSetup}
+                  onClick={openCreate}
+                >
                   New group
                 </Button>
               )}
@@ -286,19 +297,21 @@ function Groups({ project }: { project: Project }) {
         ))}
       </div>
 
-      {canEdit && (
-        <GroupSetup
-          project={project}
-          group={null}
-          open={creating}
-          onOpenChange={setCreating}
-          onCreated={(groupId) =>
-            void navigate({
-              to: "/p/$slug/groups/$groupId",
-              params: { slug: project.slug, groupId },
-            })
-          }
-        />
+      {canEdit && (setupLoaded || creating) && (
+        <Suspense fallback={null}>
+          <GroupSetup
+            project={project}
+            group={null}
+            open={creating}
+            onOpenChange={setCreating}
+            onCreated={(groupId) =>
+              void navigate({
+                to: "/p/$slug/groups/$groupId",
+                params: { slug: project.slug, groupId },
+              })
+            }
+          />
+        </Suspense>
       )}
     </PageContainer>
   );

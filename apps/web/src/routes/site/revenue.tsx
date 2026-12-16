@@ -53,6 +53,7 @@ import {
 } from "../../components/site/revenue/revenue-data.ts";
 import { PeriodLine, SiteHeader } from "../../components/site/SiteHeader.tsx";
 import { reloading } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import {
   type AdsPagesAnswer,
   type AdsTotalsAnswer,
@@ -75,7 +76,7 @@ import { earlierLabel, pageHref, rangeValue } from "../../lib/analytics-page.ts"
 import { api, type Project } from "../../lib/api.ts";
 import { cardParams } from "../../lib/cards.ts";
 import { isAd, isAnalytics } from "../../lib/connectors.ts";
-import { rangeNameAndDates, resolveRange, todayIn } from "../../lib/date-range.ts";
+import { rangeNameAndDates, resolveRange } from "../../lib/date-range.ts";
 import { rpmOf } from "../../lib/group-dashboard.ts";
 import { REVENUE_ID } from "../../lib/page-report.ts";
 import { useProjects } from "../../lib/projects.ts";
@@ -114,12 +115,7 @@ function Revenue({ project }: { project: Project }) {
   const navigate = useNavigate();
   const tz = project.timeZone;
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = todayIn(tz, now);
+  const today = useToday(tz);
 
   const setChoice = useCallback(
     (change: Change) =>

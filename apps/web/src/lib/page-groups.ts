@@ -157,7 +157,8 @@ const groupPath = (projectId: string, groupId: string) =>
 export const groupsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["groups", projectId],
-    queryFn: () => api<GroupsAnswer>(`${base(projectId)}?numbers=false`),
+    queryFn: (ctx) =>
+      api<GroupsAnswer>(`${base(projectId)}?numbers=false`, { signal: ctx?.signal }),
     staleTime: 5 * 60_000,
   });
 
@@ -171,9 +172,10 @@ export interface GroupNumbers {
 export const groupNumbersQuery = (projectId: string, source?: string) =>
   queryOptions({
     queryKey: ["groups", projectId, "numbers", source ?? null],
-    queryFn: async (): Promise<GroupNumbers> => {
+    queryFn: async (ctx): Promise<GroupNumbers> => {
       const a = await api<GroupsAnswer>(
         source ? `${base(projectId)}?connector=${encodeURIComponent(source)}` : base(projectId),
+        { signal: ctx?.signal },
       );
       return { numbers: new Map(a.groups.map((g) => [g.id, g.numbers ?? null])), meta: a.meta };
     },
@@ -188,10 +190,11 @@ export const groupNumbersQuery = (projectId: string, source?: string) =>
 export const siteNoteQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["groups", projectId, "site"],
-    queryFn: async () =>
+    queryFn: async (ctx) =>
       (
         await api<{ note?: string | null } | null>(
           `/projects/${encodeURIComponent(projectId)}/site`,
+          { signal: ctx?.signal },
         )
       )?.note ?? null,
     staleTime: 5 * 60_000,

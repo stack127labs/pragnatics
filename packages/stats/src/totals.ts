@@ -726,10 +726,32 @@ const inDays = (t: Totals, col = "date") => {
 const period = (t: Totals) =>
   t.prev ? sql`(case when date >= ${t.range.start}::date then 0 else 1 end)` : sql`0`;
 
+/** YYYY-MM months covering all periods of a totals question (with +/- 1 month margin for ISO weeks & TZ shifts). */
+function monthsOfTotals(t: Totals): string[] {
+  const out = new Set<string>();
+  for (const r of periodDates(t)) {
+    const from = new Date(Date.parse(`${r.start}T00:00:00Z`) - 32 * 86_400_000);
+    const to = new Date(Date.parse(`${r.end}T00:00:00Z`) + 32 * 86_400_000);
+    let y = from.getUTCFullYear();
+    let m = from.getUTCMonth() + 1;
+    const ey = to.getUTCFullYear();
+    const em = to.getUTCMonth() + 1;
+    while (y < ey || (y === ey && m <= em)) {
+      out.add(`${y}-${String(m).padStart(2, "0")}`);
+      if (++m > 12) {
+        m = 1;
+        y++;
+      }
+    }
+  }
+  return [...out];
+}
+
 /** Runs a query on the connector's counting copy, with the page groups when used. */
 async function counted<T>(s: StatsStores, t: Totals, query: SQL, groups = t.groups) {
   return s.analytics.query<T>(t.connector.id, query, {
     tables: await tablesFor(s, t.projectId, t.preview, groups, t.metricPages),
+    months: monthsOfTotals(t),
     // Hours are kept per connector day (layout.ts): only the days an answer can cut.
     ...(t.hours ? { days: hourDaysOf(t.hours, periodDates(t)) } : {}),
   });
@@ -2026,19 +2048,6 @@ function splitNote(m: { notes: string[] }, rows: (Sums | undefined)[]) {
 }
 
 /** Days of the range a day state says something about. */
-async function stateDays(s: StatsStores, t: Totals, kind: string, test: string) {
-  return (
-    await counted<{ day: string }>(
-      s,
-      t,
-      sql`select start::varchar as day from totals_day_state
-        where period = 'day' and kind = ${kind} and ${sql.raw(test)} and ${inDays(t, "start")}
-        order by 1`,
-      false,
-    )
-  ).map((r) => r.day);
-}
-
 const listDays = (days: string[]) =>
   `${days.slice(0, 10).join(", ")}${days.length > 10 ? ", …" : ""}`;
 
@@ -2148,61 +2157,89 @@ export function hourNotes(t: Totals, b: Pick<Breakdown, "kind" | "label">): stri
   return notes;
 }
 
-/** Cut days whose hours of the breakdown's kind have GA4 "(other)" rows. */
-async function hourOtherDays(s: StatsStores, t: Totals, b: Breakdown): Promise<string[]> {
-  if (!t.hours || b.kind === null || DAY_ONLY.has(b.kind)) return [];
-  const days = [
-    ...new Set(
-      planOf(t, b)
-        .uses.filter((u) => u.mode === "cut")
-        .map((u) => u.day),
-    ),
-  ];
-  if (!days.length) return [];
-  return (
-    await counted<{ day: string }>(
+async function meta(s: StatsStores, t: Totals, b: Breakdown, missing: string[] = []) {
+  const fIso = new Date(dayStart(t.range.start, t.tz)).toISOString();
+  const tMs = dayStart(t.range.end, t.tz);
+  const tIso = new Date(tMs).toISOString();
+  const pfIso = t.prev ? new Date(dayStart(t.prev.start, t.tz)).toISOString() : "";
+  const ptIso = t.prev ? new Date(dayStart(t.prev.end, t.tz)).toISOString() : "";
+  const fromDay = t.prev?.start ?? t.range.start;
+  const stateKey = `${t.connector.id}:${tMs}:${fromDay}`;
+  let pair = s.sharedMeta?.get(stateKey) as
+    | Promise<[Awaited<ReturnType<typeof copyState>>, number]>
+    | undefined;
+  if (!pair) {
+    pair = Promise.all([
+      copyState(s.db, t.connector.id, new Date(tMs), t.now, fromDay),
+      analyticsWaiting(s, t.connector.id),
+    ]);
+    s.sharedMeta?.set(stateKey, pair);
+  }
+  const kinds = new Set<string>(["site"]);
+  if (b.kind) kinds.add(b.kind);
+  if (b.kind === "page_split") kinds.add("page_split_no_query");
+  const cutDays =
+    t.hours && b.kind !== null && !DAY_ONLY.has(b.kind)
+      ? [
+          ...new Set(
+            planOf(t, b)
+              .uses.filter((u) => u.mode === "cut")
+              .map((u) => u.day),
+          ),
+        ]
+      : [];
+  const hourKind = cutDays.length ? `hours:${hourKindOf(b.kind)}` : null;
+  if (hourKind) kinds.add(hourKind);
+  const cutDaySet = new Set(cutDays);
+  const dayFilter = cutDays.length
+    ? sql`(${inDays(t, "start")} or start in (${sql.join(
+        cutDays.map((d) => sql`${d}::date`),
+        sql`, `,
+      )}))`
+    : inDays(t, "start");
+  const [[copy, waiting], stateRows] = await Promise.all([
+    pair,
+    counted<{
+      kind: string;
+      day: string;
+      final: boolean | null;
+      other_rows: boolean | null;
+      row_limit: boolean | null;
+    }>(
       s,
       t,
-      sql`select start::varchar as day from totals_day_state
-        where period = 'day' and kind = ${`hours:${hourKindOf(b.kind)}`} and other_rows
-          and start in (${sql.join(
-            days.map((d) => sql`${d}::date`),
+      sql`select kind, start::varchar as day, final, other_rows, row_limit from totals_day_state
+        where period = 'day'
+          and kind in (${sql.join(
+            [...kinds].map((k) => sql`${k}`),
             sql`, `,
           )})
-        order by 1`,
+          and ${dayFilter}
+        order by 2`,
       false,
-    )
-  ).map((r) => r.day);
-}
-
-async function meta(s: StatsStores, t: Totals, b: Breakdown, missing: string[] = []) {
-  const [utc] = await s.db.execute<{
-    f: string;
-    tt: string;
-    pf: string | null;
-    pt: string | null;
-  }>(sql`
-    select (${t.range.start}::timestamp at time zone ${t.tz}) as f,
-      (${t.range.end}::timestamp at time zone ${t.tz}) as tt,
-      (${t.prev?.start ?? null}::timestamp at time zone ${t.tz}) as pf,
-      (${t.prev?.end ?? null}::timestamp at time zone ${t.tz}) as pt`);
-  const iso = (v: string | null | undefined) => (v ? new Date(v).toISOString() : "");
-  const [copy, waiting, fresh, other, limited, noQuery, hourOther] = await Promise.all([
-    copyState(
-      s.db,
-      t.connector.id,
-      new Date(utc?.tt ?? Date.now()),
-      t.now,
-      t.prev?.start ?? t.range.start,
     ),
-    analyticsWaiting(s, t.connector.id),
-    stateDays(s, t, "site", "not final"),
-    b.kind ? stateDays(s, t, b.kind, "other_rows") : [],
-    b.kind ? stateDays(s, t, b.kind, "row_limit") : [],
-    // GA4 page split days read without query strings (too many kept parameters to filter on).
-    b.kind === "page_split" ? stateDays(s, t, "page_split_no_query", "true") : [],
-    hourOtherDays(s, t, b),
   ]);
+  const inRange = (day: string) =>
+    (day >= t.range.start && day < t.range.end) ||
+    (t.prev !== null && day >= t.prev.start && day < t.prev.end);
+  const fresh: string[] = [];
+  const other: string[] = [];
+  const limited: string[] = [];
+  const noQuery: string[] = [];
+  const hourOther: string[] = [];
+  for (const row of stateRows) {
+    if (row.kind === "site" && row.final === false && inRange(row.day)) fresh.push(row.day);
+    if (b.kind && row.kind === b.kind && inRange(row.day)) {
+      if (row.other_rows) other.push(row.day);
+      if (row.row_limit) limited.push(row.day);
+    }
+    if (b.kind === "page_split" && row.kind === "page_split_no_query" && inRange(row.day))
+      noQuery.push(row.day);
+    if (hourKind && row.kind === hourKind && row.other_rows && cutDaySet.has(row.day))
+      hourOther.push(row.day);
+  }
+  const utc = { f: fIso, tt: tIso, pf: pfIso || null, pt: ptIso || null };
+  const iso = (v: string | null | undefined) => v ?? "";
   const has = numbersOf(t.profile, b);
   const notes: string[] = [];
   if (t.keptFrom)
@@ -2903,7 +2940,12 @@ export interface TotalsTopQuery extends StatsQuery {
 /** Times totalsTop ranks again when the copy changed between its two queries. */
 export const RANK_TRIES = 3;
 
-export async function totalsTop(s: StatsStores, q: TotalsTopQuery, t: Totals) {
+export async function totalsTop(
+  s: StatsStores,
+  q: TotalsTopQuery,
+  t: Totals,
+  options: { skipMeta?: boolean } = {},
+) {
   const limit = Math.min(Math.max(Math.trunc(q.limit ?? 10), 1), 1000);
   const offset = Math.max(Math.trunc(q.offset ?? 0), 0);
   const filters = q.filters ?? [];
@@ -3158,11 +3200,14 @@ export async function totalsTop(s: StatsStores, q: TotalsTopQuery, t: Totals) {
     }
     return row;
   });
-  const m = await meta(s, t, b, missingOf(t, b));
-  splitNote(
-    m,
-    page.map((x) => x.r),
-  );
+  const m = options.skipMeta
+    ? ({} as Awaited<ReturnType<typeof meta>>)
+    : await meta(s, t, b, missingOf(t, b));
+  if (!options.skipMeta)
+    splitNote(
+      m,
+      page.map((x) => x.r),
+    );
   const listed = out.flatMap((row) => [
     { m: row as unknown as TotalsMetrics, open: newUnknown(t, b, t.range) },
     ...(row.previous && t.prev
@@ -3583,7 +3628,9 @@ export async function totalsDetail(
       .filter((by) => by !== q.item.field)
       .map(async (by) => {
         try {
-          const list = await totalsTop(s, { ...base, by, limit: q.limit ?? 10 }, withGroups);
+          const list = await totalsTop(s, { ...base, by, limit: q.limit ?? 10 }, withGroups, {
+            skipMeta: true,
+          });
           return [by, { rows: list.rows, more: list.more }] as const;
         } catch (error) {
           if ((error as Error).constructor !== Error) throw error;

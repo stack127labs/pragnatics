@@ -212,14 +212,22 @@ export interface AdsSyncOptions extends SyncOptions {
   ) => AdClient;
 }
 
+const adDayFormatters = new Map<string, Intl.DateTimeFormat>();
+
 /** The network's today (YYYY-MM-DD) in its time zone, or UTC when the network does not say. */
 export function networkDay(timeZone: string | null, now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timeZone ?? "UTC",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  const tz = timeZone ?? "UTC";
+  let fmt = adDayFormatters.get(tz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    adDayFormatters.set(tz, fmt);
+  }
+  return fmt.format(now);
 }
 
 // ---------------------------------------------------------------------------

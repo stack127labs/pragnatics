@@ -26,7 +26,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { DropdownButton } from "../../components/dashboard/DropdownButton.tsx";
 import { FilterChips } from "../../components/dashboard/FilterChips.tsx";
 import { Note, NoteAction } from "../../components/dashboard/Note.tsx";
@@ -34,6 +34,7 @@ import { QuickGlance } from "../../components/dashboard/QuickGlance.tsx";
 import { TableCard } from "../../components/dashboard/TableCard.tsx";
 import { InfoTip } from "../../components/report/InfoTip.tsx";
 import { reloading } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import {
   ADS_PRESETS,
   type AdsGlanceInput,
@@ -82,7 +83,7 @@ import {
 import { earlierLabel, rangeValue } from "../../lib/analytics-page.ts";
 import { api, type Connector, type Project } from "../../lib/api.ts";
 import { connectorsQuery, isAd, serviceName } from "../../lib/connectors.ts";
-import { rangeNameAndDates, resolveRange, todayIn } from "../../lib/date-range.ts";
+import { rangeNameAndDates, resolveRange } from "../../lib/date-range.ts";
 import { legendLabels } from "../../lib/search-numbers.ts";
 import { PageHeader } from "../analytics/controls.tsx";
 import { AdsFilters } from "./filters.tsx";
@@ -103,13 +104,8 @@ export function AdsPage({ project, connector }: { project: Project; connector: C
   const service = serviceName(connector.type);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
   // The API's presets end at the networks' newest day; today is the project's.
-  const today = todayIn(project.timeZone, now);
+  const today = useToday(project.timeZone);
 
   const setChoice = useCallback(
     (change: Change) =>
@@ -154,7 +150,8 @@ export function AdsPage({ project, connector }: { project: Project; connector: C
     : null;
   const allTotals = useQuery({
     queryKey: ["ads", project.id, "totals", allParams?.toString()],
-    queryFn: () => api<AdsTotalsAnswer>(adsUrl(project.id, "totals", allParams as URLSearchParams)),
+    queryFn: ({ signal }) =>
+      api<AdsTotalsAnswer>(adsUrl(project.id, "totals", allParams as URLSearchParams), { signal }),
     enabled: !!allParams,
     placeholderData: keepPreviousData,
   });
@@ -164,8 +161,10 @@ export function AdsPage({ project, connector }: { project: Project; connector: C
   const totalsParams = adsParams(search, view, {}, { compare: true, filters });
   const totals = useQuery({
     queryKey: ["ads", project.id, "totals", totalsParams?.toString()],
-    queryFn: () =>
-      api<AdsTotalsAnswer>(adsUrl(project.id, "totals", totalsParams as URLSearchParams)),
+    queryFn: ({ signal }) =>
+      api<AdsTotalsAnswer>(adsUrl(project.id, "totals", totalsParams as URLSearchParams), {
+        signal,
+      }),
     enabled: !!totalsParams && !mixed,
     placeholderData: keepPreviousData,
   });
@@ -174,7 +173,8 @@ export function AdsPage({ project, connector }: { project: Project; connector: C
   const pageParams = page ? adsParams(search, view, { page }) : null;
   const pageAnswer = useQuery({
     queryKey: ["ads", project.id, "page", pageParams?.toString()],
-    queryFn: () => api<AdsPageAnswer>(adsUrl(project.id, "page", pageParams as URLSearchParams)),
+    queryFn: ({ signal }) =>
+      api<AdsPageAnswer>(adsUrl(project.id, "page", pageParams as URLSearchParams), { signal }),
     enabled: !!pageParams && !mixed,
     placeholderData: keepPreviousData,
   });
@@ -189,9 +189,10 @@ export function AdsPage({ project, connector }: { project: Project; connector: C
       : null;
   const prevPage = useQuery({
     queryKey: ["ads", project.id, "page", prevPageParams?.toString()],
-    queryFn: () =>
-      api<AdsPageAnswer>(adsUrl(project.id, "page", prevPageParams as URLSearchParams)),
+    queryFn: ({ signal }) =>
+      api<AdsPageAnswer>(adsUrl(project.id, "page", prevPageParams as URLSearchParams), { signal }),
     enabled: !!prevPageParams && !mixed,
+    placeholderData: keepPreviousData,
   });
 
   const shown = page ? pageAnswer : totals;

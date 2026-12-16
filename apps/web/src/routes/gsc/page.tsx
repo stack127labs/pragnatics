@@ -27,11 +27,12 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { Note } from "../../components/dashboard/Note.tsx";
 import { QuickGlance } from "../../components/dashboard/QuickGlance.tsx";
 import { InfoTip } from "../../components/report/InfoTip.tsx";
 import { reloading } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import {
   type Change,
   compareOf,
@@ -48,7 +49,7 @@ import type { SearchTypeKey } from "../../lib/analytics-search.ts";
 import { api, type Connector, type Project } from "../../lib/api.ts";
 import { serviceName } from "../../lib/connectors.ts";
 import { NOT_A_RANGE, viewOf } from "../../lib/crawl.ts";
-import { rangeNameAndDates, resolveRange, todayIn } from "../../lib/date-range.ts";
+import { rangeNameAndDates, resolveRange } from "../../lib/date-range.ts";
 import {
   footNotes,
   freshNote,
@@ -70,11 +71,13 @@ import {
 } from "../../lib/gsc-page.ts";
 import { forConnector, SearchConnectorContext } from "../../lib/search-connector.ts";
 import { legendLabels } from "../../lib/search-numbers.ts";
+import { Skeleton } from "../../ui/supabase/src/components/shadcn/ui/skeleton.tsx";
 import { PageHeader } from "../analytics/controls.tsx";
 import { ViewTabs } from "../search/crawl.tsx";
-import { GscCrawl } from "./crawl.tsx";
 import { GscFilters } from "./filters.tsx";
 import { GscBreakdownCard, GscPagesCard, GscPagesFullList } from "./lists.tsx";
+
+const GscCrawl = lazy(() => import("./crawl.tsx").then((m) => ({ default: m.GscCrawl })));
 
 const route = getRouteApi("/p/$slug/connectors/$connectorId");
 
@@ -85,13 +88,8 @@ export function GscPage({ project, connector }: { project: Project; connector: C
   const service = serviceName(connector.type);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
   // Google's days are Pacific days.
-  const today = todayIn(GSC_TIME_ZONE, now);
+  const today = useToday(GSC_TIME_ZONE);
 
   const setChoice = useCallback(
     (change: Change) =>
@@ -203,7 +201,9 @@ export function GscPage({ project, connector }: { project: Project; connector: C
         <ViewTabs view={view} />
 
         {view === "crawl" ? (
-          <GscCrawlTab projectId={project.id} today={today} />
+          <Suspense fallback={<Skeleton className="h-80 w-full rounded-lg" />}>
+            <GscCrawlTab projectId={project.id} today={today} />
+          </Suspense>
         ) : (
           <>
             {badDates && (

@@ -43,6 +43,7 @@ import {
 } from "../../hooks/use-delayed-busy.ts";
 import { axisLabel, pointTitle, type StepKey } from "../../lib/analytics.ts";
 import { isolatedValues } from "../../lib/analytics-glance.ts";
+import { chipBase, chipTone } from "../../lib/glance-styles.ts";
 import {
   CAN_STILL_CHANGE,
   chartHeight,
@@ -264,13 +265,7 @@ const deltaBase =
 const deltaFirstRow =
   "@max-[560px]:col-start-2 @max-[560px]:row-span-2 @max-[560px]:row-start-1 @max-[560px]:self-center @max-[560px]:justify-end";
 
-export const chipBase =
-  "tabular inline-flex shrink-0 items-center gap-0.5 rounded-sm px-1.5 py-px text-xs leading-4";
-export const chipTone = {
-  good: "bg-brand-200 dark:bg-brand-default/10 text-brand-600",
-  bad: "bg-destructive/10 text-destructive",
-  flat: "bg-foreground/10 text-foreground-light",
-} as const;
+export { chipBase, chipTone } from "../../lib/glance-styles.ts";
 
 /**
  * The note over the chart: at least one line, two under MEDIUM (a note that
@@ -303,15 +298,26 @@ const FRESH_COLOR = "color-mix(in srgb, var(--chart-1) 50%, transparent)";
 const FRESH_BAR = "color-mix(in srgb, var(--chart-1) 40%, transparent)";
 // ---------------------------------------------------------------------------
 
-/** The component's own width, measured before paint and kept up to date. */
+/** Maps raw container width to the 5 discrete breakpoints that affect chart height or label count. */
+function widthBucket(w: number): number {
+  if (w < 420) return 320;
+  if (w < 560) return 480;
+  if (w < 820) return 680;
+  if (w < 1000) return 900;
+  return 1200;
+}
+
+/** The component's width bucket, measured before paint and updated only across layout breakpoints. */
 function useWidth(ref: RefObject<HTMLElement | null>) {
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setWidth(el.getBoundingClientRect().width);
+    setWidth(widthBucket(el.getBoundingClientRect().width));
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
+      if (!entry) return;
+      const next = widthBucket(entry.contentRect.width);
+      setWidth((prev) => (prev === next ? prev : next));
     });
     observer.observe(el);
     return () => observer.disconnect();

@@ -143,6 +143,7 @@ const RAW_TEXT = new Set([
   "noembed",
   "noframes",
 ]);
+const RAW_CLOSE_RES = new Map<string, RegExp>();
 
 /** Text from the page: entities decoded, no control characters, spaces folded, cut short. */
 export function cleanText(raw: string, max: number): string {
@@ -321,7 +322,11 @@ export function readPageFacts(html: string, pageUrl: string): PageFacts {
         }
     }
     if (RAW_TEXT.has(name)) {
-      const close = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi");
+      let close = RAW_CLOSE_RES.get(name);
+      if (!close) {
+        close = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi");
+        RAW_CLOSE_RES.set(name, close);
+      }
       close.lastIndex = i;
       const stop = close.exec(html)?.index ?? n;
       if (!inert) {

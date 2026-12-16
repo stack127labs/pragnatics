@@ -1285,6 +1285,7 @@ export async function groupNumbers(
   projectId: string,
   connector?: string,
   now?: Date,
+  options: { skipPageviews?: boolean } = {},
 ) {
   const numbers = new Map<string, { pages: number; pageviews30d: number | null }>();
   const from = await countedConnector(s.db, projectId, connector);
@@ -1294,32 +1295,40 @@ export async function groupNumbers(
   const tables = groupTables(s.db, projectId);
   tables.catch(() => {});
   const hideBots = filtersBots(from);
-  const [counts, byGroup] = await Promise.all([
-    s.analytics.query<{ id: string; pages: number }>(
-      from.id,
-      sql`
-      with seen as (select distinct page_key from pageviews${hideBots ? sql` where not coalesce(is_bot, false)` : sql``}
-        union select distinct page_key from totals_breakdowns where kind in ('page', 'page_month') and page_key is not null and page_key <> ${OTHER_PAGE_KEY}),
-      -- As groupPages counts: pages with traffic the group takes, and its own
-      -- listed pages (never another group's) that no exclude rule removes.
-      taken as (
-        select g.id, s.page_key from page_groups g
-        join seen s on ${inGroupSql(sql.raw("s.page_key"), sql.raw("g.id"))}
-        union
-        select gp.group_id as id, gp.page_key from page_group_pages gp
-        where not ${excludedSql(sql.raw("gp.page_key"), sql.raw("gp.group_id"))})
-      select id, count(*)::int as pages from taken group by id`,
-      { tables: await tables },
+  const [counts, byGroup, resolvedTables] = await Promise.all([
+    tables.then((t) =>
+      s.analytics.query<{ id: string; pages: number }>(
+        from.id,
+        sql`
+        with seen as (select distinct page_key from pageviews${hideBots ? sql` where not coalesce(is_bot, false)` : sql``}
+          union select distinct page_key from totals_breakdowns where kind in ('page', 'page_month') and page_key is not null and page_key <> ${OTHER_PAGE_KEY}),
+        -- As groupPages counts: pages with traffic the group takes, and its own
+        -- listed pages (never another group's) that no exclude rule removes.
+        taken as (
+          select g.id, s.page_key from page_groups g
+          join seen s on ${inGroupSql(sql.raw("s.page_key"), sql.raw("g.id"))}
+          union
+          select gp.group_id as id, gp.page_key from page_group_pages gp
+          where not ${excludedSql(sql.raw("gp.page_key"), sql.raw("gp.group_id"))})
+        select id, count(*)::int as pages from taken group by id`,
+        { tables: t },
+      ),
     ),
-    groupPageviews({ ...counting(s), sharedGroups: tables }, projectId, from.id, now),
+    options.skipPageviews
+      ? Promise.resolve(null)
+      : groupPageviews({ ...counting(s), sharedGroups: tables }, projectId, from.id, now),
+    tables,
   ]);
   const pages = new Map(counts.map((c) => [c.id, c.pages]));
-  const views = new Map(byGroup.rows.map((r) => [r.value as string, r.pageviews]));
-  const ids = await s.db.execute<{ id: string }>(sql`
-    select id::text as id from page_groups where project_id = ${projectId}`);
-  for (const { id } of ids)
-    numbers.set(id, { pages: pages.get(id) ?? 0, pageviews30d: views.get(id) ?? 0 });
-  return { numbers, meta: pagesMeta(from, byGroup.meta, []) };
+  const views = new Map((byGroup?.rows ?? []).map((r) => [r.value as string, r.pageviews]));
+  for (const row of resolvedTables.page_groups?.rows ?? []) {
+    const id = String(row.id);
+    numbers.set(id, {
+      pages: pages.get(id) ?? 0,
+      pageviews30d: byGroup ? (views.get(id) ?? 0) : null,
+    });
+  }
+  return { numbers, meta: pagesMeta(from, byGroup?.meta ?? null, []) };
 }
 
 /**

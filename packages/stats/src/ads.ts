@@ -219,6 +219,8 @@ export interface AdsQuery {
   offset?: number;
   /** For tests: now. */
   now?: Date;
+  /** Internal (cards.ts groupCards): skip primary-connector pageviews/RPM lookup when only revenue is needed. */
+  skipViews?: boolean;
 }
 
 export interface AdsNumbers {
@@ -1049,9 +1051,11 @@ async function primaryViews(
     const inGroup = (table: string) =>
       grouped ? groupTest(r.filters, r.projectId, sql.raw(`${table}.page_key`)) : sql`true`;
     const tables = grouped
-      ? await groupTables(s.db, r.projectId, undefined, [
-          ...new Set(r.filters.flatMap((f) => f.values)),
-        ])
+      ? s.sharedGroups
+        ? await s.sharedGroups
+        : await groupTables(s.db, r.projectId, undefined, [
+            ...new Set(r.filters.flatMap((f) => f.values)),
+          ])
       : undefined;
     // At the range's edges a raw run never reads hours of a primary's day
     // that is not copied whole (an export day not committed yet): it stops
@@ -1995,6 +1999,7 @@ async function period(
   range: DateRange,
   projectId: string,
   fresh: string[],
+  skipViews = false,
 ) {
   const from = range.start;
   const to = addDays(range.end, -1);
@@ -2014,24 +2019,28 @@ async function period(
     };
   // This period's own currencies: a compared period can have other ones.
   const own = r.rowsOf(from, to);
-  const { currency, currencyOf } = currencies(
-    r.list,
-    (await r.facts(own.table, from, to)).currencies,
-  );
+  const [facts, stored] = await Promise.all([
+    r.facts(own.table, from, to),
+    r.stored(own.table, from, to),
+  ]);
+  const { currency, currencyOf } = currencies(r.list, facts.currencies);
   const sub = { ...r, from, to };
-  const views = await primaryViews(s, sub, projectId, { byDay: true, compared: range === r.prev });
-  // Per connector and day, per connector, per day and all, and the
-  // metrics' contributions: one read of the rows, not one each (millions of
-  // page rows with a group filter).
-  const stored = await r.stored(own.table, from, to);
-  const totals = await s.db.execute<
-    SumRow & {
-      id: string | null;
-      date: string | null;
-      level: number;
-      counts: Record<string, [number, number, number]>;
-    }
-  >(stagedSums(own.table, own.where, stored, (await r.facts(own.table, from, to)).storedBy));
+  const [views, totals] = await Promise.all([
+    skipViews
+      ? Promise.resolve<Views>({ total: null, byDay: null, byKey: null })
+      : primaryViews(s, sub, projectId, { byDay: true, compared: range === r.prev }),
+    // Per connector and day, per connector, per day and all, and the
+    // metrics' contributions: one read of the rows, not one each (millions of
+    // page rows with a group filter).
+    s.db.execute<
+      SumRow & {
+        id: string | null;
+        date: string | null;
+        level: number;
+        counts: Record<string, [number, number, number]>;
+      }
+    >(stagedSums(own.table, own.where, stored, facts.storedBy)),
+  ]);
   const at = (level: number) => totals.filter((x) => x.level === level);
   const rows = at(0) as (SumRow & { id: string; date: string })[];
   const totalsRows = at(1) as (SumRow & { id: string })[];
@@ -2103,10 +2112,13 @@ async function period(
  */
 export async function adsTotals(s: StatsStores, q: AdsQuery) {
   const r = await resolve(s, q, { compare: true });
-  const now = await period(s, r, r.range, q.projectId, r.meta.freshDays);
+  const skipViews = Boolean(q.skipViews);
+  const [now, was] = await Promise.all([
+    period(s, r, r.range, q.projectId, r.meta.freshDays, skipViews),
+    r.prev ? period(s, r, r.prev, q.projectId, [], skipViews) : null,
+  ]);
   // A range without ad data asks no pageviews: still say whether it could.
-  if (!r.meta.pragnaticsRpm) await primaryViews(s, r, q.projectId, { keys: [] });
-  const was = r.prev ? await period(s, r, r.prev, q.projectId, []) : null;
+  if (!skipViews && !r.meta.pragnaticsRpm) await primaryViews(s, r, q.projectId, { keys: [] });
   // A group's page rows: on days the networks left pages out, its numbers are at least these.
   if (r.grouped) {
     const short = async (range: DateRange, totals: AdsNumbers | null) => {
@@ -2114,8 +2126,10 @@ export async function adsTotals(s: StatsStores, q: AdsQuery) {
       if ((await shortPageDays(s.db, r, range.start, addDays(range.end, -1))).length)
         totals.atLeast = true;
     };
-    await short(r.range, now.totals);
-    if (r.prev && was) await short(r.prev, was.totals);
+    await Promise.all([
+      short(r.range, now.totals),
+      r.prev && was ? short(r.prev, was.totals) : Promise.resolve(),
+    ]);
     if (now.totals?.atLeast || was?.totals?.atLeast)
       both(
         r,
@@ -2371,14 +2385,18 @@ export async function adsPage(s: StatsStores, q: AdsPageQuery) {
   const key = found?.key ?? asked;
   const where = sql`${r.within(r.from, r.to)} and page_key = ${key}`;
   const currency = await oneCurrency(s, r, "A page", where);
-  await metricsMeta(s, r, "ad_pages", { where });
-  const views = await primaryViews(s, r, q.projectId, { keys: [key], byDay: true });
-  const [all] = await s.db.execute<SumRow & { urls: string[] | null }>(sql`
-    select ${SUMS}, (array_agg(distinct page))[1:5] as urls from ${metricRows("ad_pages", where)}`);
-  const perConnector = await s.db.execute<SumRow & { id: string }>(sql`
-    select connector_id as id, ${SUMS} from ${metricRows("ad_pages", where)} group by connector_id`);
-  const byDay = await s.db.execute<SumRow & { date: string }>(sql`
-    select date::text as date, ${SUMS} from ${metricRows("ad_pages", where)} group by date`);
+  const [, views, allRows, perConnector, byDay, short] = await Promise.all([
+    metricsMeta(s, r, "ad_pages", { where }),
+    primaryViews(s, r, q.projectId, { keys: [key], byDay: true }),
+    s.db.execute<SumRow & { urls: string[] | null }>(sql`
+      select ${SUMS}, (array_agg(distinct page))[1:5] as urls from ${metricRows("ad_pages", where)}`),
+    s.db.execute<SumRow & { id: string }>(sql`
+      select connector_id as id, ${SUMS} from ${metricRows("ad_pages", where)} group by connector_id`),
+    s.db.execute<SumRow & { date: string }>(sql`
+      select date::text as date, ${SUMS} from ${metricRows("ad_pages", where)} group by date`),
+    r.empty(r.range) ? Promise.resolve([]) : shortPageDays(s.db, r, r.from, r.to),
+  ]);
+  const [all] = allRows;
   const dayMap = new Map(byDay.map((x) => [x.date, x]));
   const fresh = new Set(r.meta.freshDays);
   const days: AdsDayPoint[] = [];
@@ -2392,7 +2410,6 @@ export async function adsPage(s: StatsStores, q: AdsPageQuery) {
   const keyViews = views.byKey ? (views.byKey.get(key) ?? 0) : null;
   // As in ads/pages: at least when a connector left pages out on a day and
   // this page has no row of that connector that day.
-  const short = r.empty(r.range) ? [] : await shortPageDays(s.db, r, r.from, r.to);
   const had = new Set(
     short.length
       ? (

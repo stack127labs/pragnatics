@@ -11,6 +11,7 @@ export {
   analyticsMonth,
   analyticsMonths,
   markAnalytics,
+  markAnalyticsMany,
 } from "./analytics-dirty.ts";
 export { checkDatabase, createDb, type Database, type DatabaseInfo } from "./client.ts";
 export {
@@ -103,6 +104,7 @@ export {
   UUID_LIKE,
 } from "./page-groups.ts";
 export {
+  clearPartitionCache,
   ensurePartitions,
   PARTITIONED_TABLES,
   type PartitionedTable,

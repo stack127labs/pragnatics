@@ -45,9 +45,17 @@ const KNOWN_CODES = [
   "ThrottleHost",
 ];
 
+const KNOWN_CODE_RES: [string, RegExp][] = KNOWN_CODES.map((code) => [
+  code,
+  new RegExp(`\\b${code}\\b`),
+]);
+
 /** The first known code in a text, or null. */
 export function knownCode(text: string): string | null {
-  for (const code of KNOWN_CODES) if (new RegExp(`\\b${code}\\b`).test(text)) return code;
+  for (let i = 0; i < KNOWN_CODE_RES.length; i++) {
+    const [code, re] = KNOWN_CODE_RES[i] as [string, RegExp];
+    if (re.test(text)) return code;
+  }
   return null;
 }
 

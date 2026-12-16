@@ -28,7 +28,16 @@ import {
   Star,
   Trash2,
 } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Note } from "../../components/dashboard/Note.tsx";
 import { InfoTip } from "../../components/report/InfoTip.tsx";
 import { APP_NAME } from "../../components/shell/brand.tsx";
@@ -80,7 +89,14 @@ import { useSignInReturn } from "./ads-forms.tsx";
 import { ChangeKeyDialog, flashOnList, RemoveDialog } from "./list.tsx";
 import { BetaBadge, LogoBox } from "./parts.tsx";
 import { DOT, FirstSyncBar, HistoryCard, useHistoryCopy } from "./progress.tsx";
-import { TagScriptSection, TagSettingsSection } from "./tag.tsx";
+
+const loadTagSections = () => import("./tag.tsx");
+const TagScriptSection = lazy(() =>
+  loadTagSections().then((m) => ({ default: m.TagScriptSection })),
+);
+const TagSettingsSection = lazy(() =>
+  loadTagSections().then((m) => ({ default: m.TagSettingsSection })),
+);
 
 /** 16px text on phones, so iOS does not zoom into the field. */
 const fieldText = "text-base md:text-sm";
@@ -121,7 +137,11 @@ function ConnectorScreen({
   canEdit: boolean;
 }) {
   const navigate = useNavigate();
-  const connectors = useQuery({ ...connectorsQuery(project.id), refetchInterval: 60_000 });
+  const connectors = useQuery({
+    ...connectorsQuery(project.id),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
   const connector = connectors.data?.connectors.find((c) => c.id === connectorId);
   const [changing, setChanging] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -177,7 +197,10 @@ function ConnectorScreen({
       </Card>
     );
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["connectors", project.id] });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey });
+    return queryClient.invalidateQueries({ queryKey: ["connectors", project.id] });
+  };
   return (
     <div className="flex flex-col gap-8 md:gap-10">
       <Overview
@@ -192,10 +215,17 @@ function ConnectorScreen({
       {connector.type === "pragnatics" ? (
         // The Pragnatics script: its snippet and live status, then its own settings.
         // It has no sync, so no history copy.
-        <>
+        <Suspense
+          fallback={
+            <div className="flex flex-col gap-8">
+              <Skeleton className="h-52 w-full rounded-lg" />
+              <Skeleton className="h-44 w-full rounded-lg" />
+            </div>
+          }
+        >
           <TagScriptSection project={project} connector={connector} />
           <TagSettingsSection project={project} connector={connector} canEdit={canEdit} />
-        </>
+        </Suspense>
       ) : (
         <>
           <SettingsSection project={project} connector={connector} canEdit={canEdit} />
@@ -726,10 +756,18 @@ function SettingsSection({
   canEdit: boolean;
 }) {
   const settings = useQuery(settingsQuery(project.id, connector.id));
-  // Only the settings people can change show. The ones fixed when the
-  // connector was added (page rules, Umami's event settings) don't: nobody can
-  // act on them here. No setting to change: no section.
-  if (settings.isPending) return null;
+  // Only the settings people can change show. Show a skeleton while pending
+  // for connector types known to carry editable settings so HistorySection below doesn't jump.
+  if (settings.isPending) {
+    if (connector.type === "umami" || connector.type === "ga4")
+      return (
+        <section aria-busy>
+          <SectionTitle>Settings</SectionTitle>
+          <Skeleton className="h-36 w-full rounded-lg" />
+        </section>
+      );
+    return null;
+  }
   const notes = settings.isError ? [] : (settings.data.notes ?? []);
   const editable = !settings.isError && settings.data.settings.some((s) => s.editable);
   if (!settings.isError && !editable && !notes.length) return null;

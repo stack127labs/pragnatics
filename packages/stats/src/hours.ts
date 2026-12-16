@@ -130,12 +130,20 @@ function offset(tz: string, ms: number) {
  */
 const starts = new Map<string, number>();
 
-/** The instant a day starts in a time zone, in milliseconds. */
+/** The instant a day (or local timestamp) starts in a time zone, in milliseconds. */
 export function dayStart(day: string, tz: string) {
   const id = `${tz}|${day}`;
   const known = starts.get(id);
   if (known !== undefined) return known;
-  const local = Date.parse(`${day}T00:00:00Z`);
+  const local =
+    day.length > 10
+      ? Date.parse(`${day.replace(" ", "T").replace(/Z$/i, "")}Z`)
+      : Date.parse(`${day}T00:00:00Z`);
+  if (tz === "UTC") {
+    if (starts.size >= 100_000) starts.clear();
+    starts.set(id, local);
+    return local;
+  }
   // Twice, so a day that starts on the other side of a clock change is exact.
   const start = local - offset(tz, local - offset(tz, local));
   if (starts.size >= 100_000) starts.clear();
@@ -157,18 +165,35 @@ export const inRuns = (runs: [string, string][] | undefined, day: string) =>
 /** The kind of hours a breakdown reads: `site` for the day totals. */
 export const hourKindOf = (kind: string | null) => kind ?? "site";
 
+const localTimeFormats = new Map<string, Intl.DateTimeFormat>();
+
 /** A project time zone's local time of an instant, for notes: "24 Nov 13:30". */
 export function localTime(ms: number, tz: string) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: tz,
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(ms);
-  const p = (type: string) => parts.find((x) => x.type === type)?.value ?? "";
-  return `${p("day")} ${p("month")} ${p("hour")}:${p("minute")}`;
+  let fmt = localTimeFormats.get(tz);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: tz,
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    if (localTimeFormats.size > 200) localTimeFormats.clear();
+    localTimeFormats.set(tz, fmt);
+  }
+  const parts = fmt.formatToParts(ms);
+  let day = "";
+  let month = "";
+  let hour = "";
+  let minute = "";
+  for (const x of parts) {
+    if (x.type === "day") day = x.value;
+    else if (x.type === "month") month = x.value;
+    else if (x.type === "hour") hour = x.value;
+    else if (x.type === "minute") minute = x.value;
+  }
+  return `${day} ${month} ${hour}:${minute}`;
 }
 
 /**

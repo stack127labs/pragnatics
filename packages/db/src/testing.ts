@@ -3,10 +3,12 @@ import { sql } from "drizzle-orm";
 import type { Database } from "./client.ts";
 import { linkConnector, saveCredential } from "./connectors.ts";
 import { runMigrations } from "./migrate.ts";
+import { clearPartitionCache } from "./partitions.ts";
 import { connectors } from "./schema.ts";
 
 /** Test helper: wipes the database and applies all migrations. Never use on real data. */
 export async function resetDatabase(db: Database): Promise<void> {
+  clearPartitionCache(db);
   await db.execute(sql`drop schema if exists drizzle cascade`);
   await db.execute(sql`drop schema public cascade`);
   await db.execute(sql`create schema public`);

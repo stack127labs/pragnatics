@@ -45,6 +45,7 @@ import {
   type TrustProxy,
   trustsSender,
 } from "./client-ip.ts";
+import { compressBuffer, pickEncoding } from "./compress.ts";
 import { RateLimiter } from "./rate-limit.ts";
 
 /** The tag's script, as the tracker package builds it. */
@@ -165,12 +166,14 @@ export function createTagHandler(options: TagHandlerOptions) {
 
   let sites: Map<string, TagSite> | null = null;
   let sitesAt = 0;
+  let sitesGen = 0;
   let loading: Promise<void> | null = null;
   const reload = () => {
+    const gen = sitesGen;
     loading ??= loadTagSites(db, tagConfig)
       .then((found) => {
         sites = found;
-        sitesAt = Date.now();
+        sitesAt = sitesGen === gen ? Date.now() : 0;
       })
       .catch((error) => {
         // The tags already known keep counting; tried again in 5 seconds.
@@ -200,6 +203,7 @@ export function createTagHandler(options: TagHandlerOptions) {
   let localDirect = false;
   let publicDirect = false;
   const notice = (req: IncomingMessage) => {
+    if (untrustedProxy && localDirect && publicDirect) return;
     const socket = plainAddress(req.socket?.remoteAddress ?? "");
     const forwarded = FORWARDING_HEADERS.some((h) => req.headers[h] !== undefined);
     if (forwarded) {
@@ -289,7 +293,7 @@ export function createTagHandler(options: TagHandlerOptions) {
     return end(res, 204);
   };
 
-  let etagOf: { js: string; etag: string } | null = null;
+  let etagOf: { js: string; etag: string; raw: Buffer; br?: Buffer; gz?: Buffer } | null = null;
   const script = async (req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
       res.writeHead(405, { allow: "GET, HEAD" });
@@ -303,15 +307,19 @@ export function createTagHandler(options: TagHandlerOptions) {
       });
       return void res.end("The Pragnatics tag script is not built on this server.");
     }
-    if (etagOf?.js !== file.js)
+    if (etagOf?.js !== file.js) {
+      const raw = Buffer.from(file.js, "utf8");
       etagOf = {
         js: file.js,
-        etag: `"${createHash("sha256").update(file.js).digest("base64url").slice(0, 27)}"`,
+        raw,
+        etag: `"${createHash("sha256").update(raw).digest("base64url").slice(0, 27)}"`,
       };
-    const headers = {
+    }
+    const headers: Record<string, string> = {
       "content-type": "application/javascript; charset=utf-8",
       "cache-control": `public, max-age=${SCRIPT_MAX_AGE}`,
       etag: etagOf.etag,
+      vary: "Accept-Encoding",
       // Lets a page load it with integrity=… crossorigin="anonymous".
       "access-control-allow-origin": "*",
       "cross-origin-resource-policy": "cross-origin",
@@ -321,8 +329,20 @@ export function createTagHandler(options: TagHandlerOptions) {
       res.writeHead(304, headers);
       return void res.end();
     }
-    const body = Buffer.from(file.js, "utf8");
-    res.writeHead(200, { ...headers, "content-length": String(body.length) });
+    const enc = pickEncoding(req);
+    let body = etagOf.raw;
+    if (enc === "br") {
+      etagOf.br ??= compressBuffer(etagOf.raw, "br", { staticAsset: true });
+      body = etagOf.br;
+    } else if (enc === "gzip") {
+      etagOf.gz ??= compressBuffer(etagOf.raw, "gzip", { staticAsset: true });
+      body = etagOf.gz;
+    }
+    res.writeHead(200, {
+      ...headers,
+      ...(enc ? { "content-encoding": enc } : {}),
+      "content-length": String(body.length),
+    });
     res.end(req.method === "HEAD" ? undefined : body);
   };
 
@@ -332,6 +352,11 @@ export function createTagHandler(options: TagHandlerOptions) {
       proxyWarning: untrustedProxy ? PROXY_WARNING : null,
       proxyNote: !untrustedProxy && localDirect && !publicDirect ? PROXY_NOTE : null,
     }),
+    /** Drops site-list freshness so connector changes reach the collector at once. */
+    invalidateSites: () => {
+      sitesGen++;
+      sitesAt = 0;
+    },
     /** Stops the limit's clean-up timer. */
     close: () => clearInterval(sweeper),
     /** Whether this address is the tag's (answered by `handle`, before anything else). */

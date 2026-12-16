@@ -116,6 +116,69 @@ export function noteKey(seen: Map<string, string>, projectId: string, key: strin
 export const isProjectQuery = (queryKey: readonly unknown[], projectId: string): boolean =>
   queryKey[0] !== "updates" && queryKey.includes(projectId);
 
+/**
+ * Computes which query key prefixes actually need invalidation when a project's
+ * `/updates` answer changes. Returns `null` when everything should refresh (day
+ * rollover, connector list changed, or project settings changed); otherwise
+ * returns the minimal set of prefixes touched by the changed connectors/site.
+ */
+export function changedQueryPrefixes(
+  previous: UpdatesAnswer | undefined,
+  current: UpdatesAnswer,
+  dayChanged: boolean,
+): Set<string> | null {
+  if (!previous || dayChanged) return null;
+  if (previous.connectors.length !== current.connectors.length) return null;
+  const prevById = new Map(previous.connectors.map((c) => [c.id, c]));
+  const prefixes = new Set<string>();
+  let accounted = false;
+  for (const c of current.connectors) {
+    const before = prevById.get(c.id);
+    if (!before || before.type !== c.type) return null;
+    if (before.changedAt === c.changedAt) continue;
+    accounted = true;
+    prefixes.add("connectors");
+    if (c.type === "umami" || c.type === "ga4" || c.type === "pragnatics") {
+      prefixes.add("stats");
+      prefixes.add("cards");
+      prefixes.add("capabilities");
+      prefixes.add("page-report");
+      prefixes.add("filter-values");
+      prefixes.add("groups");
+      prefixes.add("tag-status");
+    } else if (c.type === "gsc") {
+      prefixes.add("gsc");
+      prefixes.add("cards");
+      prefixes.add("page-report");
+      prefixes.add("sitemaps");
+      prefixes.add("filter-values");
+    } else if (c.type === "bing") {
+      prefixes.add("bing");
+      prefixes.add("cards");
+      prefixes.add("page-report");
+      prefixes.add("sitemaps");
+      prefixes.add("filter-values");
+    } else if (c.type === "github") {
+      prefixes.add("github");
+    } else {
+      prefixes.add("ads");
+      prefixes.add("cards");
+      prefixes.add("page-report");
+      prefixes.add("filter-values");
+    }
+  }
+  if (previous.siteReadAt !== current.siteReadAt) {
+    accounted = true;
+    prefixes.add("cards");
+    prefixes.add("groups");
+    prefixes.add("page-report");
+    prefixes.add("sitemaps");
+  }
+  // If stamp changed without a connector timestamp or siteReadAt change,
+  // project settings/groups/rules changed — refresh everything for the project.
+  return accounted ? prefixes : null;
+}
+
 /** A known build that isn't the page's: a new version was deployed. "dev" never counts. */
 export function isNewVersion(server: string | null | undefined, page: string | null | undefined) {
   return !!server && !!page && server !== "dev" && page !== "dev" && server !== page;

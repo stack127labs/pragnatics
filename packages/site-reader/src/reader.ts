@@ -2675,15 +2675,26 @@ async function addRedirectsByRule(db: Pick<Database, "execute">, projectId: stri
   const include = rules.filter((r) => ruleTest(r.kind)?.exclude === false);
   if (!include.length) return 0;
   const excludes = new Map<string, { kind: string; value: string }[]>();
-  for (const r of rules)
-    if (ruleTest(r.kind)?.exclude)
-      excludes.set(r.group_id, [...(excludes.get(r.group_id) ?? []), r]);
+  for (const r of rules) {
+    if (!ruleTest(r.kind)?.exclude) continue;
+    let list = excludes.get(r.group_id);
+    if (!list) {
+      list = [];
+      excludes.set(r.group_id, list);
+    }
+    list.push(r);
+  }
   const byPrefix = new Map<string, typeof include>();
   const others: typeof include = [];
   for (const r of include)
     if (r.kind === "starts_with") {
       const at = r.value.replace(/\/+$/, "");
-      byPrefix.set(at, [...(byPrefix.get(at) ?? []), r]);
+      let list = byPrefix.get(at);
+      if (!list) {
+        list = [];
+        byPrefix.set(at, list);
+      }
+      list.push(r);
     } else others.push(r);
   const pages = await db.execute<{ page_key: string; redirect_to: string }>(sql`
     select page_key, redirect_to from site_pages

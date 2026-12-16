@@ -30,7 +30,8 @@ function useGithubEndpoint<T>(
 ) {
   return useQuery({
     queryKey: ["github", projectId, endpoint, params] as const,
-    queryFn: () => api<T>(`/projects/${projectId}/github/${endpoint}${githubQueryString(params)}`),
+    queryFn: ({ signal }) =>
+      api<T>(`/projects/${projectId}/github/${endpoint}${githubQueryString(params)}`, { signal }),
     enabled,
     placeholderData: keepPreviousData,
   });

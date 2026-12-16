@@ -16,8 +16,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Note, NoteAction } from "../../components/dashboard/Note.tsx";
+import { useToday } from "../../hooks/use-today.ts";
 import {
   addValue,
   type Change,
@@ -60,7 +61,6 @@ import { type MetricFilter, metricFiltersOf, withMetricFilters } from "../../lib
 import { plainNotes } from "../../lib/plain-notes.ts";
 import { analyticsSource } from "../../lib/report-cards.ts";
 import { filterCountry } from "../../lib/source-icons.ts";
-import { today as todayIn } from "../../lib/sync-history.ts";
 import { FullListDialog, ListCard, type Opened } from "./cards.tsx";
 import { PageHeader } from "./controls.tsx";
 import { PageFilters } from "./filters.tsx";
@@ -80,12 +80,7 @@ export function AnalyticsPage({ project, connector }: { project: Project; connec
   const tz = project.timeZone;
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const today = todayIn(tz, now);
+  const today = useToday(tz);
 
   const setChoice = useCallback(
     (change: Change) =>
@@ -226,7 +221,7 @@ export function AnalyticsPage({ project, connector }: { project: Project; connec
       <PageHeader
         connector={connector}
         service={service}
-        synced={connector.lastSyncAt && `synced ${timeAgo(connector.lastSyncAt, now)}`}
+        synced={connector.lastSyncAt && `synced ${timeAgo(connector.lastSyncAt)}`}
         headingRef={headingRef}
         search={search}
         today={today}

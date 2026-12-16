@@ -30,8 +30,7 @@
 // hits in `tag_hit_counts`: not `kept`, and never a drop reason either.
 
 import { randomUUID } from "node:crypto";
-import type { Database } from "@pragnatics/db";
-import { schema } from "@pragnatics/db";
+import { type Database, ensurePartitions, schema } from "@pragnatics/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { ingestBatch } from "../ingest.ts";
 import type {
@@ -216,13 +215,13 @@ export class TagCollector {
   private counts = new Map<string, Counts>();
   /** Open visits: `connector|visitor` → visit and its last activity. */
   private openVisits = new Map<string, { visitId: string; lastAt: number }>();
-  /** One hit at a time per visitor, so two hits at once never make two visits. */
-  private queues = new Map<string, Promise<void>>();
   private inFlight = new Set<Promise<unknown>>();
   private salts = new Map<string, string>();
+  private saltInFlight = new Map<string, Promise<string>>();
   private timer: NodeJS.Timeout | null = null;
   private flushing: Promise<void> | null = null;
   private lastChores = 0;
+  private lastPrune = 0;
   private stopped = false;
 
   constructor(private readonly options: CollectorOptions) {
@@ -233,6 +232,7 @@ export class TagCollector {
     this.describe = options.describe ?? shortError;
     // The first clean-up an hour after start (the worker does it each run too).
     this.lastChores = this.now().getTime();
+    this.lastPrune = this.lastChores;
   }
 
   /** Starts writing waiting rows about once a second. */
@@ -310,37 +310,16 @@ export class TagCollector {
     }
     const visitorId = visitorHash(connectorId, client.ip, client.userAgent, salt);
     const key = `${connectorId}|${visitorId}`;
-    const entry: PendingHit = { site, hit, at, visitorId, info, place, isBot };
-    // One hit at a time per visitor: the visit is chosen after the last one's.
-    await this.inQueue(key, async () => {
-      const held = this.pending.get(key);
-      // Behind a hit still waiting for its visit: waits too, to keep the order.
-      if (held) return this.hold(key, entry, held);
-      let visit: { visitId: string; at: Date } | null;
-      try {
-        visit = await this.visitOf(connectorId, visitorId, key, at, hit.type === "engage");
-      } catch (error) {
-        this.problem(
-          "visit",
-          `Pragnatics tag: the database could not be read to find a visitor's visit; such hits wait for the next write: ${this.describe(error)}`,
-        );
-        return this.hold(key, entry, null);
-      }
-      if (visit) this.add(site, hit, visit.at, visitorId, visit.visitId, info, place, isBot);
-    });
-  }
-
-  /** Runs `work` after the visitor's earlier hits (one at a time per visitor). */
-  private async inQueue(key: string, work: () => Promise<void>) {
-    const before = this.queues.get(key) ?? Promise.resolve();
-    const mine = before.then(work);
-    const tail = mine.catch(() => {});
-    this.queues.set(key, tail);
-    try {
-      await mine;
-    } finally {
-      if (this.queues.get(key) === tail) this.queues.delete(key);
+    const held = this.pending.get(key);
+    const open = held ? undefined : this.openVisits.get(key);
+    // Cold visitors (not in memory yet) or hits queued behind a pending lookup wait
+    // until flush(), where all cold visitors are resolved in one batched SQL query.
+    if (held || !open) {
+      this.hold(key, { site, hit, at, visitorId, info, place, isBot }, held ?? null);
+      return;
     }
+    const visit = this.chooseVisit(key, at, hit.type === "engage", open);
+    if (visit) this.add(site, hit, visit.at, visitorId, visit.visitId, info, place, isBot);
   }
 
   /** Keeps a hit until its visit can be worked out (at most MAX_WAITING over all connectors). */
@@ -359,33 +338,73 @@ export class TagCollector {
   }
 
   /**
-   * Works out the visits of hits that waited for the database, in order,
-   * one visitor at a time. Stops at the first failure: the database is
-   * still down, and the rest wait for the next write.
+   * Resolves every pending cold visitor's stored open visit in one batched SQL
+   * query (per chunk of 2,000), then drains their queued hits in arrival order.
+   * On a database error, everything stays queued for the next flush.
    */
   private async resolvePending() {
-    for (const [key, list] of [...this.pending]) {
-      let failed = false;
-      await this.inQueue(key, async () => {
-        while (list.length) {
-          const e = list[0] as PendingHit;
-          const visit = await this.visitOf(
-            e.site.connectorId,
-            e.visitorId,
-            key,
-            e.at,
-            e.hit.type === "engage",
+    while (this.pending.size > 0) {
+      const keys = [...this.pending.keys()];
+      const lookupPairs: [string, string][] = [];
+      for (const key of keys) {
+        if (this.openVisits.has(key)) continue;
+        const sep = key.indexOf("|");
+        lookupPairs.push([key.slice(0, sep), key.slice(sep + 1)]);
+      }
+      const storedMap = new Map<string, { visitId: string; lastAt: number }>();
+      if (lookupPairs.length > 0) {
+        try {
+          for (let i = 0; i < lookupPairs.length; i += 2000) {
+            const slice = lookupPairs.slice(i, i + 2000);
+            const rows = await this.db.execute<{
+              connector_id: string;
+              visitor_id: string;
+              id: string;
+              ended: string;
+            }>(sql`
+              select p.connector_id::text as connector_id, p.source_visitor_id as visitor_id,
+                v.source_visit_id as id, v.ended_at::text as ended
+              from (
+                select (k ->> 0)::uuid as connector_id, k ->> 1 as visitor_id
+                from jsonb_array_elements(${JSON.stringify(slice)}::jsonb) k
+              ) q
+              join visitors p on p.connector_id = q.connector_id and p.source_visitor_id = q.visitor_id
+              cross join lateral (
+                select v.source_visit_id, v.ended_at
+                from visits v
+                where v.connector_id = p.connector_id and v.visitor_id = p.id
+                order by v.ended_at desc limit 1
+              ) v`);
+            for (const row of rows)
+              storedMap.set(`${row.connector_id}|${row.visitor_id}`, {
+                visitId: row.id,
+                lastAt: new Date(row.ended).getTime(),
+              });
+          }
+        } catch (error) {
+          this.problem(
+            "visit",
+            `Pragnatics tag: the database could not be read to find a visitor's visit; such hits wait for the next write: ${this.describe(error)}`,
           );
-          list.shift();
-          this.pendingCount--;
+          return;
+        }
+      }
+      // Drain synchronously (zero awaits) so hits arriving concurrently never interleave.
+      for (const key of keys) {
+        const list = this.pending.get(key);
+        if (!list) continue;
+        this.pending.delete(key);
+        this.pendingCount -= list.length;
+        let stored = storedMap.get(key);
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i] as PendingHit;
+          const open = this.openVisits.get(key) ?? stored;
+          stored = undefined;
+          const visit = this.chooseVisit(key, e.at, e.hit.type === "engage", open);
           if (visit)
             this.add(e.site, e.hit, visit.at, e.visitorId, visit.visitId, e.info, e.place, e.isBot);
         }
-        this.pending.delete(key);
-      }).catch(() => {
-        failed = true;
-      });
-      if (failed) return;
+      }
     }
   }
 
@@ -393,48 +412,49 @@ export class TagCollector {
     const key = `${connectorId}|${period}`;
     const cached = this.salts.get(key);
     if (cached) return cached;
-    const salt = await periodSalt(this.db, connectorId, period);
-    // Only the current period of each connector is kept in memory.
-    for (const k of this.salts.keys()) if (k.startsWith(`${connectorId}|`)) this.salts.delete(k);
-    this.salts.set(key, salt);
-    return salt;
+    let inFlight = this.saltInFlight.get(key);
+    if (!inFlight) {
+      inFlight = periodSalt(this.db, connectorId, period)
+        .then((salt) => {
+          // Only the current period of each connector is kept in memory.
+          for (const k of this.salts.keys())
+            if (k.startsWith(`${connectorId}|`)) this.salts.delete(k);
+          this.salts.set(key, salt);
+          return salt;
+        })
+        .finally(() => {
+          if (this.saltInFlight.get(key) === inFlight) this.saltInFlight.delete(key);
+        });
+      this.saltInFlight.set(key, inFlight);
+    }
+    return inFlight;
   }
 
   /**
-   * The visitor's open visit (in memory, or stored by an earlier process), or
-   * a new one. With `existing` (an engagement ping), only an open visit: null
-   * when there is none, and nothing changes.
+   * Picks the visitor's visit from an already-loaded open visit (in memory or
+   * loaded in batch), or opens a new one. With `existing` (an engagement ping),
+   * only an open visit: null when there is none, and nothing changes.
    */
-  private async visitOf(
-    connectorId: string,
-    visitorId: string,
+  private chooseVisit(
     key: string,
     at: Date,
-    existing = false,
+    existing: boolean,
+    open: { visitId: string; lastAt: number } | undefined,
   ) {
-    let open = this.openVisits.get(key);
-    if (!open) {
-      const [stored] = await this.db.execute<{ id: string; ended: string }>(sql`
-        select v.source_visit_id as id, v.ended_at::text as ended
-        from visitors p join visits v on v.visitor_id = p.id
-        where p.connector_id = ${connectorId} and p.source_visitor_id = ${visitorId}
-          and v.connector_id = ${connectorId}
-        order by v.ended_at desc limit 1`);
-      if (stored) open = { visitId: stored.id, lastAt: new Date(stored.ended).getTime() };
-    }
     let t = at.getTime();
+    let next: { visitId: string; lastAt: number };
     if (!open || t - open.lastAt > VISIT_GAP_MS) {
       if (existing) return null;
-      open = { visitId: randomUUID(), lastAt: t };
+      next = { visitId: randomUUID(), lastAt: t };
     } else {
       // A hit in the same millisecond as the visit's last one (or a moment
       // before it) is placed 1 ms after it, so the order hits arrived in
       // decides the entry and exit pages, never chance.
       if (t <= open.lastAt && open.lastAt - t < 1000) t = open.lastAt + 1;
-      open = { visitId: open.visitId, lastAt: Math.max(open.lastAt, t) };
+      next = { visitId: open.visitId, lastAt: Math.max(open.lastAt, t) };
     }
-    this.openVisits.set(key, open);
-    return { visitId: open.visitId, at: new Date(t) };
+    this.openVisits.set(key, next);
+    return { visitId: next.visitId, at: new Date(t) };
   }
 
   private add(
@@ -564,6 +584,23 @@ export class TagCollector {
     ];
     if (ids.length) {
       try {
+        // Ensure monthly partitions once on the pool (hits WeakMap cache after first flush).
+        let first = Number.POSITIVE_INFINITY;
+        let last = Number.NEGATIVE_INFINITY;
+        for (const w of batches.values()) {
+          for (let i = 0; i < w.pageviews.length; i++) {
+            const t = (w.pageviews[i] as PageviewRecord).viewedAt.getTime();
+            if (t < first) first = t;
+            if (t > last) last = t;
+          }
+          for (let i = 0; i < w.events.length; i++) {
+            const t = (w.events[i] as EventRecord).occurredAt.getTime();
+            if (t < first) first = t;
+            if (t > last) last = t;
+          }
+        }
+        const partitionsEnsured = first <= last;
+        if (partitionsEnsured) await ensurePartitions(this.db, new Date(first), new Date(last));
         await this.db.transaction(async (tx) => {
           // Kept and refused rows are counted only once their transaction is saved.
           const tally = new Map<string, Counts>();
@@ -583,7 +620,7 @@ export class TagCollector {
             if (!known.some((r) => r.id === connectorId && r.type === "pragnatics")) continue; // Deleted meanwhile: its rows go with it.
             const rows = w.pageviews.length + w.events.length;
             try {
-              const done = await this.writeConnector(tx, connectorId, w);
+              const done = await this.writeConnector(tx, connectorId, w, partitionsEnsured);
               if (done === "busy") {
                 back.set(connectorId, w);
                 continue;
@@ -640,6 +677,7 @@ export class TagCollector {
     tx: Tx,
     connectorId: string,
     w: Waiting,
+    partitionsEnsured: boolean,
   ): Promise<"busy" | { written: number; bots: number; invalid: number; error?: unknown }> {
     return tx.transaction(async (sp) => {
       const [lock] = await sp.execute<{ locked: boolean }>(
@@ -657,7 +695,7 @@ export class TagCollector {
         .from(schema.connectors)
         .where(eq(schema.connectors.id, connectorId));
       if (!pageKeys) return { written: 0, bots: 0, invalid: 0 };
-      return this.writeRows(sp, connectorId, pageKeys, w, w.pageviews, w.events);
+      return this.writeRows(sp, connectorId, pageKeys, w, w.pageviews, w.events, partitionsEnsured);
     });
   }
 
@@ -674,12 +712,13 @@ export class TagCollector {
     w: Waiting,
     pageviews: PageviewRecord[],
     events: EventRecord[],
+    partitionsEnsured: boolean,
   ): Promise<{ written: number; bots: number; invalid: number; error?: unknown }> {
     const n = pageviews.length + events.length;
     if (!n) return { written: 0, bots: 0, invalid: 0 };
     try {
       await tx.transaction((sp) =>
-        ingestBatch(sp, { connectorId, pageKeys }, partOf(w, pageviews, events)),
+        ingestBatch(sp, { connectorId, pageKeys, partitionsEnsured }, partOf(w, pageviews, events)),
       );
       return {
         written: hitRows(pageviews, events, false),
@@ -709,7 +748,7 @@ export class TagCollector {
       let invalid = 0;
       let last: unknown = error;
       for (const [p, e] of halves) {
-        const r = await this.writeRows(tx, connectorId, pageKeys, w, p, e);
+        const r = await this.writeRows(tx, connectorId, pageKeys, w, p, e, partitionsEnsured);
         written += r.written;
         bots += r.bots;
         invalid += r.invalid;
@@ -735,7 +774,10 @@ export class TagCollector {
   }
 
   private pruneVisits() {
-    const limit = this.now().getTime() - VISIT_GAP_MS;
+    const now = this.now().getTime();
+    if (now - this.lastPrune < 30_000 && this.openVisits.size <= 50_000) return;
+    this.lastPrune = now;
+    const limit = now - VISIT_GAP_MS;
     for (const [k, v] of this.openVisits) if (v.lastAt < limit) this.openVisits.delete(k);
   }
 

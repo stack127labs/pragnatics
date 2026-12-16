@@ -18,7 +18,7 @@ import {
   markAnalytics,
 } from "@pragnatics/db";
 import { sql } from "drizzle-orm";
-import { connect, literal } from "./duck.ts";
+import { acquirePooled, literal, releasePooled } from "./duck.ts";
 import {
   analyticsDir,
   CHUNK_ROWS,
@@ -88,24 +88,20 @@ export async function analyticsWaiting(
 
 /** Marks every part of a connector's copy, so the next refresh rebuilds all of it. */
 export async function markAllAnalytics(conn: Pick<Conn, "db">, connectorId: string) {
-  for (const kind of ANALYTICS_KINDS) await markAnalytics(conn.db, connectorId, kind, ["*"]);
+  const values = ANALYTICS_KINDS.map((kind) => sql`(${connectorId}::uuid, ${kind}, '*')`);
+  await conn.db.execute(sql`
+    insert into analytics_dirty (connector_id, kind, part)
+    values ${sql.join(values, sql`, `)}
+    on conflict (connector_id, kind, part) do update set marked_at = now()`);
 }
 
 /** Every part that has rows in Postgres, from the first to the last. */
 async function allParts(conn: Pick<Conn, "db">, t: Table, connectorId: string) {
   if (t.split === "block") {
-    const [row] = await conn.db.execute<{ lo: number | null; hi: number | null }>(sql`
-      select min(id)::float8 as lo, max(id)::float8 as hi from ${sql.identifier(t.kind)}
-      where connector_id = ${connectorId}`);
-    if (row?.lo == null || row.hi == null) return [];
-    const parts: string[] = [];
-    for (
-      let b = Math.floor(row.lo / ANALYTICS_BLOCK);
-      b <= Math.floor(row.hi / ANALYTICS_BLOCK);
-      b++
-    )
-      parts.push(String(b));
-    return parts;
+    const rows = await conn.db.execute<{ b: string }>(sql`
+      select distinct (id / ${ANALYTICS_BLOCK})::bigint::text as b from ${sql.identifier(t.kind)}
+      where connector_id = ${connectorId} order by 1`);
+    return rows.map((r) => r.b);
   }
   if ("month" in t.split) {
     const [row] = await conn.db.execute<{ lo: string | null; hi: string | null }>(sql`
@@ -280,16 +276,20 @@ async function exportChunk(conn: Conn, t: Table, condition: string, work: string
       )
       .join(", ");
     await rm(tmp, { force: true });
-    const db = await connect();
+    const pooled = await acquirePooled({ withFunctions: false });
+    let healthy = true;
     let rows: number;
     try {
-      const result = await db.runAndReadAll(`
+      const result = await pooled.db.runAndReadAll(`
         copy (select ${select} from read_csv(${literal(csv)}, header = false, auto_detect = false,
           delim = ',', quote = '"', escape = '"', allow_quoted_nulls = false, columns = {${columns}}))
         to ${literal(tmp)} (format parquet, compression zstd, row_group_size 100000, return_stats false)`);
       rows = Number(result.getRows()[0]?.[0] ?? 0);
+    } catch (err) {
+      healthy = false;
+      throw err;
     } finally {
-      db.closeSync();
+      releasePooled(pooled, healthy);
     }
     await rename(tmp, out);
     return rows;
@@ -566,6 +566,7 @@ export async function refreshAnalytics(
       const rawDays = await copiedDays(conn, connector);
       const profileStale = join(copyDir, "profile.stale");
       let parts = 0;
+      const touchedKinds = new Set<AnalyticsKind>();
       for (;;) {
         const marks = await conn.db.execute<{
           kind: AnalyticsKind;
@@ -618,6 +619,7 @@ export async function refreshAnalytics(
               and part = ${m.part} and marked_at = ${written.markedAt}::timestamptz`);
           // Only now: until the mark is gone, a stop finds the part published from here.
           await retire(workDir(copyDir, m.kind, m.part));
+          touchedKinds.add(m.kind);
           parts++;
         }
       }
@@ -625,14 +627,22 @@ export async function refreshAnalytics(
       // every question: rewritten whenever a part changed. A day copied
       // whole from an export changes parts (its rows, its totals deleted).
       // Also when the copied days changed since it was written.
-      if (
-        parts ||
-        building ||
-        (await stat(profileStale).catch(() => null)) ||
-        !(await stat(join(copyDir, "profile.json")).catch(() => null)) ||
-        JSON.stringify((await readProfile(copyDir)).raw.days) !== JSON.stringify(rawDays?.days)
-      ) {
-        await writeProfile(copyDir, rawDays?.days, rawDays?.fromExport);
+      const hadStale = Boolean(await stat(profileStale).catch(() => null));
+      const hasProfile = Boolean(await stat(join(copyDir, "profile.json")).catch(() => null));
+      const existingProfile =
+        hasProfile && !building ? await readProfile(copyDir).catch(() => null) : null;
+      const rawDaysChanged =
+        existingProfile !== null &&
+        JSON.stringify(existingProfile.raw.days) !== JSON.stringify(rawDays?.days);
+      if (parts || building || hadStale || !hasProfile || rawDaysChanged) {
+        const incremental =
+          !building && !hadStale && existingProfile !== null && !rawDaysChanged && parts > 0;
+        await writeProfile(
+          copyDir,
+          rawDays?.days,
+          rawDays?.fromExport,
+          incremental ? { previous: existingProfile, touchedKinds } : undefined,
+        );
         await rm(profileStale, { force: true });
       }
       if (building) {
@@ -662,8 +672,17 @@ export async function refreshAnalytics(
  */
 export async function refreshAllAnalytics(conn: Conn, options: RefreshOptions = {}) {
   const dir = options.dir ?? analyticsDir();
-  const rows = await conn.db.execute<{ id: string; oldest: string | null }>(sql`
-    select c.id::text as id, min(d.marked_at)::text as oldest
+  const rows = await conn.db.execute<{
+    id: string;
+    oldest: string | null;
+    linked: boolean;
+    days: [string, string][] | null;
+    kept: string | null;
+  }>(sql`
+    select c.id::text as id, min(d.marked_at)::text as oldest,
+      c.config ? 'bigQuery' as linked,
+      c.config -> 'bigQuery' -> 'rawDays' as days,
+      c.raw_kept_from::text as kept
     from connectors c left join analytics_dirty d on d.connector_id = c.id
     where c.type in (${sql.join(
       ANALYTICS_TYPES.map((t) => sql`${t}`),
@@ -673,8 +692,31 @@ export async function refreshAllAnalytics(conn: Conn, options: RefreshOptions = 
     order by min(d.marked_at) asc nulls last, c.created_at`);
   const work: string[] = [];
   const rest: string[] = [];
-  for (const { id, oldest } of rows)
-    (oldest !== null || !(await analyticsReady(id, dir)) ? work : rest).push(id);
+  const skipped: (RefreshResult & { connectorId: string })[] = [];
+  for (const r of rows) {
+    if (r.oldest !== null || !(await analyticsReady(r.id, dir))) {
+      work.push(r.id);
+      continue;
+    }
+    const copyDir = join(dir, checkConnectorId(r.id));
+    const [stale, profileFile, tmpEntries] = await Promise.all([
+      stat(join(copyDir, "profile.stale")).catch(() => null),
+      readFile(join(copyDir, "profile.json"), "utf8").catch(() => null),
+      readdir(join(copyDir, ".tmp")).catch(() => [] as string[]),
+    ]);
+    let canSkip = false;
+    if (!stale && profileFile && tmpEntries.length === 0) {
+      try {
+        const prof = JSON.parse(profileFile) as { raw?: { days?: [string, string][] } };
+        const expected = r.linked ? (r.days ?? []) : r.kept ? [[r.kept, RAW_DAYS_OPEN]] : undefined;
+        if (JSON.stringify(prof.raw?.days) === JSON.stringify(expected)) canSkip = true;
+      } catch {
+        // Broken profile: refresh it.
+      }
+    }
+    if (canSkip) skipped.push({ connectorId: r.id, status: "done", parts: 0, waiting: 0, ms: 0 });
+    else rest.push(r.id);
+  }
   const results: (RefreshResult & { connectorId: string })[] = [];
   const order = [...work, ...rest];
   for (const [index, id] of order.entries()) {
@@ -690,6 +732,7 @@ export async function refreshAllAnalytics(conn: Conn, options: RefreshOptions = 
       ...(await refreshAnalytics(conn, id, { ...options, deadline })),
     });
   }
+  results.push(...skipped);
   const known = new Set(rows.map((c) => c.id.toLowerCase()));
   for (const entry of await readdir(dir).catch(() => [] as string[]))
     if (/^[0-9a-f-]{36}$/.test(entry) && !known.has(entry))

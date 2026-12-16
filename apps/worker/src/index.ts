@@ -48,7 +48,7 @@ const stamp = () => new Date().toISOString();
 let failed = false;
 let summary = "";
 
-const { db, sql, close } = createDb(requireEnv("DATABASE_URL"), { max: 4 });
+const { db, sql, close } = createDb(requireEnv("DATABASE_URL"), { max: 8 });
 try {
   const log = (m: string) => console.log(`${stamp()}   ${m}`);
   // Projects whose site is read (every website project with a hostname, for
@@ -116,17 +116,17 @@ try {
   // MaxMind checked once a week; at most 3 minutes of the run; a failed
   // download is tried again 6 hours later).
   try {
-    await tagChores(db);
-  } catch (error) {
-    parts.push(`tag clean-up skipped: ${describeError(error)}`);
-  }
-  try {
-    const geoSettings = readGeoSettings(process.env);
     const hasTag = await db.execute<{ n: number }>(
-      q`select count(*)::int as n from connectors where type = 'pragnatics'`,
+      q`select exists(select 1 from connectors where type = 'pragnatics')::int as n`,
     );
-    // Only for a server that has a tag (no download for nothing).
+    // Only for a server that has a tag (no clean-up or download for nothing).
     if ((hasTag[0]?.n ?? 0) > 0) {
+      try {
+        await tagChores(db);
+      } catch (error) {
+        parts.push(`tag clean-up skipped: ${describeError(error)}`);
+      }
+      const geoSettings = readGeoSettings(process.env);
       const geo = await updateGeoDatabase({
         settings: geoSettings,
         deadline: new Date(Math.min(Date.now() + 3 * 60_000, plan.runUntil.getTime())),

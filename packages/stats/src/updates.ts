@@ -60,36 +60,38 @@ const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOS
 const later = (a: string | null, b: string) => (a !== null && a > b ? a : b);
 
 export async function projectUpdates(s: StatsStores, projectId: string): Promise<ProjectUpdates> {
-  const [project] = await s.db.execute<{
-    name: string;
-    time_zone: string;
-    week_start: number;
-    breadcrumb_levels: number[];
-    site_read_at: string | null;
-  }>(sql`
-    select p.name, p.time_zone, p.week_start, p.breadcrumb_levels,
-      (select r.sitemaps_read_at from site_reader_state r where r.project_id = p.id) as site_read_at
-    from projects p where p.id = ${projectId}`);
+  const [[project], rows] = await Promise.all([
+    s.db.execute<{
+      name: string;
+      time_zone: string;
+      week_start: number;
+      breadcrumb_levels: number[];
+      site_read_at: string | null;
+    }>(sql`
+      select p.name, p.time_zone, p.week_start, p.breadcrumb_levels,
+        (select r.sitemaps_read_at from site_reader_state r where r.project_id = p.id) as site_read_at
+      from projects p where p.id = ${projectId}`),
+    // The newest run that wrote rows: read backwards on sync_runs_connector_started_desc_idx
+    // and stops at the first match (a day of runs at most for these types).
+    s.db.execute<Row>(sql`
+      select c.id, c.name, c.type, c.status, pc.is_primary, c.updated_at,
+        case when c.type in (${sql.join(
+          ROW_COUNTED.map((t) => sql`${t}`),
+          sql`, `,
+        )}) then (
+          select r.finished_at from sync_runs r
+          where r.connector_id = c.id and r.finished_at is not null
+            and coalesce((r.stats -> (case when c.type in (${sql.join(
+              AD_TYPES.map((t) => sql`${t}`),
+              sql`, `,
+            )}) then 'ads' else c.type end) ->> 'rows')::bigint, 0) > 0
+          order by r.started_at desc limit 1
+        ) end as rows_at
+      from project_connectors pc join connectors c on c.id = pc.connector_id
+      where pc.project_id = ${projectId}
+      order by pc.created_at, c.created_at`),
+  ]);
   if (!project) throw new Error(`No project with ID ${projectId}`);
-  // The newest run that wrote rows: read backwards on sync_runs_connector_started_idx
-  // and stops at the first match (a day of runs at most for these types).
-  const rows = await s.db.execute<Row>(sql`
-    select c.id, c.name, c.type, c.status, pc.is_primary, c.updated_at,
-      case when c.type in (${sql.join(
-        ROW_COUNTED.map((t) => sql`${t}`),
-        sql`, `,
-      )}) then (
-        select r.finished_at from sync_runs r
-        where r.connector_id = c.id and r.finished_at is not null
-          and coalesce((r.stats -> (case when c.type in (${sql.join(
-            AD_TYPES.map((t) => sql`${t}`),
-            sql`, `,
-          )}) then 'ads' else c.type end) ->> 'rows')::bigint, 0) > 0
-        order by r.started_at desc limit 1
-      ) end as rows_at
-    from project_connectors pc join connectors c on c.id = pc.connector_id
-    where pc.project_id = ${projectId}
-    order by pc.created_at, c.created_at`);
   const connectors = await Promise.all(
     rows.map(async (r): Promise<ConnectorUpdate> => {
       const data = isAnalytics(r.type) ? iso(await s.analytics.changedAt(r.id)) : iso(r.rows_at);

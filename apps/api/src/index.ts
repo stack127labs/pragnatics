@@ -42,7 +42,7 @@ if (siteReaderOrigin)
     `Warning: PRAGNATICS_SITE_READER_ORIGIN is set, so sitemap rules' files of every project are read from ${siteReaderOrigin}, not from each site, and its first request may reach a private address. It is for local testing only; unset it on a real server.`,
   );
 
-const { db, close } = createDb(requireEnv("DATABASE_URL"), { max: 10 });
+const { db, close } = createDb(requireEnv("DATABASE_URL"), { max: 25 });
 await assertDatabaseCurrent(db);
 // Pragnatics' own tag: the location database (read from the folder the
 // worker downloads it to) and the writer of kept hits, about once a second.

@@ -41,7 +41,7 @@ import {
   WEBSITE_GROUPS,
 } from "../../lib/connectors.ts";
 import { meQuery } from "../../lib/me.ts";
-import { useProjects } from "../../lib/projects.ts";
+import { projectsQuery, useProjects } from "../../lib/projects.ts";
 import { queryClient } from "../../lib/query.ts";
 import { tagCardStatus, tagStatusQuery } from "../../lib/tag.ts";
 import { isUmamiCloud } from "../../lib/umami-address.ts";
@@ -132,7 +132,11 @@ export const flashOnList = (message: string) => {
 };
 
 function Connectors({ project, canEdit }: { project: Project; canEdit: boolean }) {
-  const connectors = useQuery({ ...connectorsQuery(project.id), refetchInterval: 60_000 });
+  const connectors = useQuery({
+    ...connectorsQuery(project.id),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
   const [done, setDone] = useState<string | null>(() => flash);
   useEffect(() => {
     flash = null;
@@ -154,7 +158,10 @@ function Connectors({ project, canEdit }: { project: Project; canEdit: boolean }
     return () => clearTimeout(timer);
   }, [done]);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["connectors", project.id] });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey });
+    return queryClient.invalidateQueries({ queryKey: ["connectors", project.id] });
+  };
   const list = [...(connectors.data?.connectors ?? [])].sort(
     (a, b) => Number(b.primary) - Number(a.primary),
   );
@@ -410,6 +417,7 @@ function ConnectorCard({
     ...tagStatusQuery(projectId, c.id),
     enabled: c.type === "pragnatics" && c.status !== "paused",
     refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   });
   const own = connectorStatus(c, now);
   const live = c.type === "pragnatics" && own.tone === "idle" && c.status !== "paused";

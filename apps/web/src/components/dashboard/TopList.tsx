@@ -328,20 +328,14 @@ export function TopList({
     />
   );
 
-  // keepHeight: the rows over an unseen placeholder in the same grid cell, so
-  // the cell is as tall as the taller of the two.
+  // keepHeight: match the placeholder's exact height with CSS min-height instead
+  // of mounting a hidden duplicate placeholder subtree in the DOM.
+  // Placeholder height = 22px header + n*30px rows + (n-1)*3px gaps + optional 35px View all line.
+  const reservedRows = Math.max(1, Math.floor(loadingCount ?? limit));
+  const reservedHeight = 22 + reservedRows * 30 + (reservedRows - 1) * 3 + (onViewAll ? 35 : 0);
   const body = keepHeight ? (
-    <div className="grid [&>*]:col-start-1 [&>*]:row-start-1">
-      <div aria-hidden className="invisible">
-        <Placeholder
-          count={loadingCount ?? limit}
-          heading={heading}
-          valueLabel={valueLabel}
-          columns={columns}
-          viewAll={!!onViewAll}
-        />
-      </div>
-      <div className="min-w-0">{shown}</div>
+    <div className="min-w-0" style={{ minHeight: reservedHeight }}>
+      {shown}
     </div>
   ) : (
     shown

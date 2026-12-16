@@ -132,39 +132,48 @@ export async function projectSitemaps(db: Db, q: { projectId: string; connector?
   const gsc = of("gsc");
   const several = ["bing", "gsc"].some((t) => linked.filter((l) => l.type === t).length > 1);
 
-  const bingRows = bing
-    ? await db.execute<{
-        url: string;
-        type: string | null;
-        status: string | null;
-        urlCount: number | null;
-        lastCrawledAt: string | null;
-      }>(sql`
-        select url, type, status, url_count as "urlCount", last_crawled_at as "lastCrawledAt"
-        from (select distinct on (url) * from bing_sitemaps where connector_id = ${bing.id}
-          order by url, day desc) s
-        where not gone`)
-    : [];
-  const gscRows = gsc
-    ? await db.execute<{
-        path: string;
-        isIndex: boolean | null;
-        contents: { submitted?: number | string }[] | null;
-        errors: number | null;
-        warnings: number | null;
-        lastDownloaded: string | null;
-      }>(sql`
-        select path, is_index as "isIndex", contents, errors::float8 as errors,
-          warnings::float8 as warnings, last_downloaded as "lastDownloaded"
-        from (select distinct on (path) * from gsc_sitemaps where connector_id = ${gsc.id}
-          order by path, day desc) s
-        where not gone`)
-    : [];
-
-  const paths = new Set([
-    ...bingRows.map((r) => sitemapPath(r.url)),
-    ...gscRows.map((r) => sitemapPath(r.path)),
+  const [bingRows, gscRows] = await Promise.all([
+    bing
+      ? db.execute<{
+          url: string;
+          type: string | null;
+          status: string | null;
+          urlCount: number | null;
+          lastCrawledAt: string | null;
+        }>(sql`
+          select url, type, status, url_count as "urlCount", last_crawled_at as "lastCrawledAt"
+          from (select distinct on (url) * from bing_sitemaps where connector_id = ${bing.id}
+            order by url, day desc) s
+          where not gone`)
+      : Promise.resolve([]),
+    gsc
+      ? db.execute<{
+          path: string;
+          isIndex: boolean | null;
+          contents: { submitted?: number | string }[] | null;
+          errors: number | null;
+          warnings: number | null;
+          lastDownloaded: string | null;
+        }>(sql`
+          select path, is_index as "isIndex", contents, errors::float8 as errors,
+            warnings::float8 as warnings, last_downloaded as "lastDownloaded"
+          from (select distinct on (path) * from gsc_sitemaps where connector_id = ${gsc.id}
+            order by path, day desc) s
+          where not gone`)
+      : Promise.resolve([]),
   ]);
+
+  const bingByPath = new Map<string, (typeof bingRows)[number]>();
+  for (const r of bingRows) {
+    const p = sitemapPath(r.url);
+    if (!bingByPath.has(p)) bingByPath.set(p, r);
+  }
+  const gscByPath = new Map<string, (typeof gscRows)[number]>();
+  for (const r of gscRows) {
+    const p = sitemapPath(r.path);
+    if (!gscByPath.has(p)) gscByPath.set(p, r);
+  }
+  const paths = new Set([...bingByPath.keys(), ...gscByPath.keys()]);
   const notBing: BingSitemapSide = {
     listed: false,
     url: null,
@@ -183,8 +192,8 @@ export async function projectSitemaps(db: Db, q: { projectId: string; connector?
     lastDownloaded: null,
   };
   const sitemaps = [...paths].sort().map((path) => {
-    const b = bingRows.find((r) => sitemapPath(r.url) === path);
-    const g = gscRows.find((r) => sitemapPath(r.path) === path);
+    const b = bingByPath.get(path);
+    const g = gscByPath.get(path);
     return {
       path,
       bing: bing

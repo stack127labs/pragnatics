@@ -56,12 +56,17 @@ const V4_PRIVATE: [string, number][] = [
   ["240.0.0.0", 4], // reserved, broadcast
 ];
 
+const V4_PRIVATE_RANGES: [number, number][] = V4_PRIVATE.map(([base, bits]) => {
+  const start = ipv4(base) as number;
+  return [start, start + 2 ** (32 - bits)];
+});
+
 function privateV4(n: number) {
-  return V4_PRIVATE.some(([base, bits]) => {
-    const b = ipv4(base) as number;
-    const size = 2 ** (32 - bits);
-    return n >= b && n < b + size;
-  });
+  for (let i = 0; i < V4_PRIVATE_RANGES.length; i++) {
+    const [start, end] = V4_PRIVATE_RANGES[i] as [number, number];
+    if (n >= start && n < end) return true;
+  }
+  return false;
 }
 
 /**

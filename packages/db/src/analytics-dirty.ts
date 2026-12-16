@@ -65,3 +65,28 @@ export async function markAnalytics(
     select ${connectorId}::uuid, ${kind}, part from unnest(${`{${unique.join(",")}}`}::text[]) as part
     on conflict (connector_id, kind, part) do update set marked_at = now()`);
 }
+
+/** Marks multiple (kind, parts) sets for one connector in a single statement. */
+export async function markAnalyticsMany(
+  tx: Tx,
+  connectorId: string,
+  entries: readonly (readonly [AnalyticsKind, Iterable<string>])[],
+) {
+  const kinds: string[] = [];
+  const parts: string[] = [];
+  for (const [kind, raw] of entries) {
+    const seen = new Set<string>();
+    for (const part of raw) {
+      if (seen.has(part)) continue;
+      seen.add(part);
+      kinds.push(kind);
+      parts.push(part);
+    }
+  }
+  if (!parts.length) return;
+  await tx.execute(sql`
+    insert into analytics_dirty (connector_id, kind, part)
+    select ${connectorId}::uuid, kind, part
+    from unnest(${`{${kinds.join(",")}}`}::text[], ${`{${parts.join(",")}}`}::text[]) as t(kind, part)
+    on conflict (connector_id, kind, part) do update set marked_at = now()`);
+}

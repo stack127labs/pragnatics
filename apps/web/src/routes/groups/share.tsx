@@ -5,9 +5,9 @@
 // the cards under it never move.
 
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { chipBase, chipTone } from "../../components/dashboard/QuickGlance.tsx";
 import { Sparkline } from "../../components/dashboard/Sparkline.tsx";
 import { useDelayedBusy } from "../../hooks/use-delayed-busy.ts";
+import { chipBase, chipTone } from "../../lib/glance-styles.ts";
 import { shareLine } from "../../lib/group-dashboard.ts";
 import type { QuickGlanceMetric } from "../../lib/quick-glance.ts";
 import { Card } from "../../ui/supabase/src/components/shadcn/ui/card.tsx";

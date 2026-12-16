@@ -11,6 +11,7 @@ import {
   type Database,
   ensurePartitions,
   markAnalytics,
+  markAnalyticsMany,
   schema,
 } from "@pragnatics/db";
 import { and, desc, eq, gte, isNull, type SQL, sql } from "drizzle-orm";
@@ -29,6 +30,8 @@ type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0] | Database;
 export interface IngestTarget {
   connectorId: string;
   pageKeys: PageKeySettings;
+  /** Caller already ensured monthly partitions for this batch's time range. */
+  partitionsEnsured?: boolean;
 }
 
 export interface IngestCounts {
@@ -84,16 +87,21 @@ export async function ingestBatch(
 
   // Make sure monthly partitions exist for every row's time.
   // A loop, not Math.min(...all): a very large batch would overflow the call stack.
-  let first = Number.POSITIVE_INFINITY;
-  let last = Number.NEGATIVE_INFINITY;
-  for (const t of [
-    ...batch.pageviews.map((p) => p.viewedAt.getTime()),
-    ...batch.events.map((e) => e.occurredAt.getTime()),
-  ]) {
-    if (t < first) first = t;
-    if (t > last) last = t;
+  if (!target.partitionsEnsured) {
+    let first = Number.POSITIVE_INFINITY;
+    let last = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < batch.pageviews.length; i++) {
+      const t = (batch.pageviews[i] as (typeof batch.pageviews)[number]).viewedAt.getTime();
+      if (t < first) first = t;
+      if (t > last) last = t;
+    }
+    for (let i = 0; i < batch.events.length; i++) {
+      const t = (batch.events[i] as (typeof batch.events)[number]).occurredAt.getTime();
+      if (t < first) first = t;
+      if (t > last) last = t;
+    }
+    if (first <= last) await ensurePartitions(tx as Database, new Date(first), new Date(last));
   }
-  if (first <= last) await ensurePartitions(tx as Database, new Date(first), new Date(last));
 
   // Merge duplicates inside the batch (first and last seen across all records).
   const visitorRows = new Map<string, VisitorRecord>();
@@ -112,21 +120,34 @@ export async function ingestBatch(
   /** Visitors inserted or changed: their counting-copy blocks are rewritten. */
   const changedVisitors: number[] = [];
   for (const part of chunks([...visitorRows.entries()])) {
-    const attributesFromService = (raw: boolean) => {
-      const ids = part
-        .filter(([, v]) => v.legacyAttributesObserved || (raw && v.rawAttributesObserved))
-        .map(([id]) => id);
-      return sql`excluded.source_visitor_id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`;
-    };
-    const fullAttributes = attributesFromService(false);
-    const rawAttributes = attributesFromService(true);
-    const attribute = (name: string, authoritative = rawAttributes) => {
+    const fullIds: string[] = [];
+    const rawIds: string[] = [];
+    for (const [id, v] of part) {
+      if (v.legacyAttributesObserved) {
+        fullIds.push(id);
+        rawIds.push(id);
+      } else if (v.rawAttributesObserved) {
+        rawIds.push(id);
+      }
+    }
+    const fullAttributes =
+      fullIds.length > 0
+        ? sql`excluded.source_visitor_id in (select jsonb_array_elements_text(${JSON.stringify(fullIds)}::jsonb))`
+        : null;
+    const rawAttributes =
+      rawIds.length > 0
+        ? sql`excluded.source_visitor_id in (select jsonb_array_elements_text(${JSON.stringify(rawIds)}::jsonb))`
+        : null;
+    const attribute = (name: string, authoritative: SQL | null = rawAttributes) => {
       const field = sql.identifier(name);
+      if (!authoritative) return sql`coalesce(excluded.${field}, visitors.${field})`;
       return sql`case when ${authoritative} then excluded.${field}
         else coalesce(excluded.${field}, visitors.${field}) end`;
     };
     const set = {
-      legacyAttributesPending: sql`visitors.legacy_attributes_pending and not (${fullAttributes})`,
+      legacyAttributesPending: fullAttributes
+        ? sql`visitors.legacy_attributes_pending and not (${fullAttributes})`
+        : sql`visitors.legacy_attributes_pending`,
       firstSeenAt: sql`least(${visitors.firstSeenAt}, excluded.first_seen_at)`,
       lastSeenAt: sql`greatest(${visitors.lastSeenAt}, excluded.last_seen_at)`,
       device: attribute("device"),
@@ -385,11 +406,12 @@ export async function ingestBatch(
 
   // The counting copy rewrites what changed here (refreshVisitSummaries
   // marked the visits whose summary changed).
-  const days = (times: Date[]) => times.map(analyticsDay);
-  await markAnalytics(tx, connectorId, "pageviews", days(changedPageviews));
-  await markAnalytics(tx, connectorId, "events", days(changedEvents));
-  await markAnalytics(tx, connectorId, "visits", changedVisits.map(analyticsBlock));
-  await markAnalytics(tx, connectorId, "visitors", changedVisitors.map(analyticsBlock));
+  await markAnalyticsMany(tx, connectorId, [
+    ["pageviews", changedPageviews.map(analyticsDay)],
+    ["events", changedEvents.map(analyticsDay)],
+    ["visits", changedVisits.map(analyticsBlock)],
+    ["visitors", changedVisitors.map(analyticsBlock)],
+  ]);
 
   return {
     visitors: visitorRows.size,

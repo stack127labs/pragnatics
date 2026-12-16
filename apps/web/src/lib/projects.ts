@@ -4,7 +4,9 @@ import { api, type Project } from "./api.ts";
 /** GET /api/projects: the projects the signed-in person can see. */
 export const projectsQuery = queryOptions({
   queryKey: ["projects"],
-  queryFn: () => api<{ projects: Project[] }>("/projects"),
+  queryFn: (ctx) => api<{ projects: Project[] }>("/projects", { signal: ctx?.signal }),
+  staleTime: 60_000,
+  refetchOnWindowFocus: true,
 });
 
 /** The project list (empty while loading; the routes load it before the shell shows). */

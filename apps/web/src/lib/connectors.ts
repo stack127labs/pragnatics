@@ -9,6 +9,7 @@ import {
   type Connector,
   type ConnectorType,
   type Project,
+  type ProjectConnector,
 } from "./api.ts";
 
 export interface Service {
@@ -138,17 +139,21 @@ export const asConnectorType = (value: unknown): ConnectorType | undefined =>
 export const connectorsQuery = (projectId: string) =>
   queryOptions({
     queryKey: ["connectors", projectId],
-    queryFn: () =>
-      api<{ connectors: Connector[] }>(`/projects/${encodeURIComponent(projectId)}/connectors`),
+    queryFn: (ctx) =>
+      api<{ connectors: Connector[] }>(`/projects/${encodeURIComponent(projectId)}/connectors`, {
+        signal: ctx?.signal,
+      }),
   });
 
 /**
  * Sidebar order: Pragnatics tag connector(s) first when present, then the
  * remaining connectors in their API order.
  */
-export function sidebarConnectors(list: readonly Connector[]): Connector[] {
-  const first: Connector[] = [];
-  const rest: Connector[] = [];
+export function sidebarConnectors<T extends Pick<ProjectConnector, "type">>(
+  list: readonly T[],
+): T[] {
+  const first: T[] = [];
+  const rest: T[] = [];
   for (const c of list) {
     if (c.type === "pragnatics") first.push(c);
     else rest.push(c);

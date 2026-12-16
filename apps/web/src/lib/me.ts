@@ -7,11 +7,13 @@ import { projectsQuery } from "./projects.ts";
  * Still on a starting password: the browser goes to the change-password screen. */
 export const meQuery = queryOptions({
   queryKey: ["me"],
-  queryFn: async () => {
-    const me = await api<Me>("/me");
+  queryFn: async (ctx) => {
+    const me = await api<Me>("/me", { signal: ctx?.signal });
     if (me.mustChangePassword) changePassword();
     return me;
   },
+  staleTime: 60_000,
+  refetchOnWindowFocus: true,
 });
 
 /**

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type LinkProps, useNavigate } from "@tanstack/react-router";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useCallback, useMemo } from "react";
-import type { Connector, Me, Project } from "../../lib/api.ts";
+import type { Me, Project, ProjectConnector } from "../../lib/api.ts";
 import { connectorsQuery, sidebarConnectors } from "../../lib/connectors.ts";
 import { findSection, GROUPS, homeSection, PAGE_REPORT } from "../../lib/nav.ts";
 import { type ThemeChoice, useTheme } from "../../lib/theme.ts";
@@ -156,19 +156,19 @@ export function useSwitchProject(section: string | undefined) {
   );
 }
 
-const EMPTY_CONNECTORS: Connector[] = [];
+const EMPTY_CONNECTORS: ProjectConnector[] = [];
 
 /**
- * The project's connectors for the sidebar: the Pragnatics tag first when
- * present, then the remaining connectors in the API's order. Empty while
- * loading or when the list can't be read (the sidebar then just has no
- * connector entries).
+ * The project's connectors for the sidebar, derived directly from the
+ * already-loaded project list (zero extra `/connectors` request per page),
+ * while also reacting immediately if `connectorsQuery` is already cached.
  */
-export function useSidebarConnectors(project: Project): Connector[] {
-  const connectors = useQuery(connectorsQuery(project.id)).data?.connectors;
+export function useSidebarConnectors(project: Project): ProjectConnector[] {
+  const cached = useQuery({ ...connectorsQuery(project.id), enabled: false }).data?.connectors;
+  const source = cached ?? project.connectors;
   return useMemo(
-    () => (connectors ? sidebarConnectors(connectors) : EMPTY_CONNECTORS),
-    [connectors],
+    () => (source && source.length > 0 ? sidebarConnectors(source) : EMPTY_CONNECTORS),
+    [source],
   );
 }
 

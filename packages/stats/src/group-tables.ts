@@ -66,27 +66,29 @@ export async function groupTables(
         or name in (select jsonb_array_elements_text(${JSON.stringify(refs)}::jsonb)))`
     : sql``;
   const ids = sql`select id from page_groups where project_id = ${projectId} ${only}`;
-  const groups = await db.execute<{ id: string; project_id: string; name: string }>(sql`
-    select id::text, project_id::text, name from page_groups where project_id = ${projectId} ${only}`);
-  // Each group's listed pages as one value, joined by line breaks (split
-  // into rows in the counting copy): a project with many big groups has
-  // millions, which take a quarter of a second this way and several seconds
-  // as rows. A page listed more than one way is there more than once, which
-  // the shared test (exists) doesn't mind. A page key with a line break
-  // (never seen, but possible) sends that project's pages as rows.
-  const joined = await db.execute<{ group_id: string; page_key: string; breaks: number }>(sql`
-    select group_id::text as group_id, string_agg(page_key, E'\n') as page_key,
-      count(*) filter (where strpos(page_key, E'\n') > 0)::int as breaks
-    from page_group_pages where group_id in (${ids}) group by group_id`);
+  const [groups, joined, rules] = await Promise.all([
+    db.execute<{ id: string; project_id: string; name: string }>(sql`
+      select id::text, project_id::text, name from page_groups where project_id = ${projectId} ${only}`),
+    // Each group's listed pages as one value, joined by line breaks (split
+    // into rows in the counting copy): a project with many big groups has
+    // millions, which take a quarter of a second this way and several seconds
+    // as rows. A page listed more than one way is there more than once, which
+    // the shared test (exists) doesn't mind. A page key with a line break
+    // (never seen, but possible) sends that project's pages as rows.
+    db.execute<{ group_id: string; page_key: string; breaks: number }>(sql`
+      select group_id::text as group_id, string_agg(page_key, E'\n') as page_key,
+        count(*) filter (where strpos(page_key, E'\n') > 0)::int as breaks
+      from page_group_pages where group_id in (${ids}) group by group_id`),
+    db.execute<{ group_id: string; kind: string; value: string }>(sql`
+      select r.group_id::text, r.kind, r.value from page_group_rules r
+      where r.group_id in (${ids})`),
+  ]);
   const asRows = joined.some((j) => j.breaks > 0);
   const pages = asRows
     ? await db.execute<{ group_id: string; page_key: string }>(sql`
       select distinct group_id::text as group_id, page_key from page_group_pages
       where group_id in (${ids})`)
     : joined.map(({ group_id, page_key }) => ({ group_id, page_key }));
-  const rules = await db.execute<{ group_id: string; kind: string; value: string }>(sql`
-    select r.group_id::text, r.kind, r.value from page_group_rules r
-    where r.group_id in (${ids})`);
   return {
     page_groups: { columns: COLUMNS.page_groups, rows: groups },
     page_group_pages: {

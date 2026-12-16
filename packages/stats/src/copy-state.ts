@@ -64,24 +64,36 @@ export async function copyState(
           and (c.config ->> 'filterBots' = 'false' or not p.is_bot)),
         (select max(occurred_at) from events e where e.connector_id = c.id
           and (c.config ->> 'filterBots' = 'false' or not e.is_bot))) end as latest,
-      (select cursor from sync_state s where s.connector_id = c.id and s.stream = 'data') as cursor,
-      (select r.stats ->> 'completeFrom' from sync_runs r where r.connector_id = c.id
-        and r.stats ? 'completeFrom' order by r.started_at desc limit 1) as complete_from,
-      exists (select 1 from sync_runs r where r.connector_id = c.id and r.trigger <> 'reimport'
-        and (r.stats ->> 'dataCaughtUp')::boolean) as caught_up,
+      case when c.type <> 'pragnatics' then (
+        select cursor from sync_state s where s.connector_id = c.id and s.stream = 'data'
+      ) end as cursor,
+      case when c.type <> 'pragnatics' then (
+        select r.stats ->> 'completeFrom' from sync_runs r where r.connector_id = c.id
+          and r.stats ? 'completeFrom' order by r.started_at desc limit 1
+      ) end as complete_from,
+      case when c.type <> 'pragnatics' then exists (
+        select 1 from sync_runs r where r.connector_id = c.id and r.trigger <> 'reimport'
+          and (r.stats ->> 'dataCaughtUp')::boolean
+      ) else true end as caught_up,
       -- As the latest run counted it: counting the queue live took 0.2 s at
       -- 10x the size of our largest test site, on every answer. Runs without the count fall back.
-      coalesce((select (r.stats ->> 'pendingProperties')::float8 from sync_runs r
+      case when c.type <> 'pragnatics' then coalesce(
+        (select (r.stats ->> 'pendingProperties')::float8 from sync_runs r
           where r.connector_id = c.id and r.trigger <> 'reimport' and r.finished_at is not null
             and r.stats ? 'pendingProperties'
           order by r.started_at desc limit 1),
         (select count(*)::float8 from events e where e.connector_id = c.id
-          and e.has_properties and e.properties_fetched_at is null)) as waiting,
-      (select r.stats -> 'estimate' from sync_runs r where r.connector_id = c.id
-        and r.trigger <> 'reimport' and r.finished_at is not null
-        order by r.started_at desc limit 1) as estimate,
-      (select max(r.finished_at) from sync_runs r where r.connector_id = c.id
-        and r.status in ('success', 'partial')) as last_copied
+          and e.has_properties and e.properties_fetched_at is null)
+      ) else 0::float8 end as waiting,
+      case when c.type <> 'pragnatics' then (
+        select r.stats -> 'estimate' from sync_runs r where r.connector_id = c.id
+          and r.trigger <> 'reimport' and r.finished_at is not null
+          order by r.started_at desc limit 1
+      ) end as estimate,
+      case when c.type <> 'pragnatics' then (
+        select max(r.finished_at) from sync_runs r where r.connector_id = c.id
+          and r.status in ('success', 'partial')
+      ) end as last_copied
     from connectors c where c.id = ${connectorId}
   `);
   if (!row) throw new Error(`No connector with ID ${connectorId}`);

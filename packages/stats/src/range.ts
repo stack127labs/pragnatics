@@ -18,14 +18,15 @@ export async function projectWeekStartOf(
   return isWeekStart(row?.week) ? row.week : 1;
 }
 
+const dayTextFmt = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 /** "2 Oct 2025", for notes people read. */
-export const dayText = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+export const dayText = (day: string) => dayTextFmt.format(new Date(`${day}T12:00:00Z`));
 
 /**
  * The one note, for every connector, when the compared period is wholly

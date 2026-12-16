@@ -4,8 +4,105 @@ import type { SourceCampaign } from "./records.ts";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0] | Database;
 
-const hostMatches = (host: string, domains: string[]) =>
-  domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+const hostMatches = (host: string, domains: readonly string[]) => {
+  if (!host) return false;
+  for (let i = 0; i < domains.length; i++) {
+    const domain = domains[i] as string;
+    if (host === domain || (host.length > domain.length && host.endsWith(`.${domain}`)))
+      return true;
+  }
+  return false;
+};
+
+const PAID_CLICK_IDS = [
+  "gclid",
+  "dclid",
+  "gbraid",
+  "wbraid",
+  "msclkid",
+  "ttclid",
+  "li_fat_id",
+  "twclid",
+] as const;
+
+const SOCIAL_DOMAINS = [
+  "facebook.com",
+  "instagram.com",
+  "x.com",
+  "t.co",
+  "twitter.com",
+  "reddit.com",
+  "linkedin.com",
+  "tiktok.com",
+  "pinterest.com",
+  "youtube.com",
+  "bsky.app",
+  "threads.net",
+] as const;
+
+const SEARCH_DOMAINS = [
+  "bing.com",
+  "duckduckgo.com",
+  "search.yahoo.com",
+  "baidu.com",
+  "yandex.com",
+  "yandex.ru",
+  "ecosia.org",
+  "search.brave.com",
+] as const;
+
+const AI_DOMAINS = [
+  "chatgpt.com",
+  "claude.ai",
+  "perplexity.ai",
+  "gemini.google.com",
+  "copilot.microsoft.com",
+] as const;
+
+const PAID_MEDIUMS = new Set([
+  "cpc",
+  "ppc",
+  "cpm",
+  "cpv",
+  "paid",
+  "paidsearch",
+  "paidsocial",
+  "display",
+  "retargeting",
+  "paid-search",
+  "paid-social",
+  "paid_search",
+  "paid_social",
+]);
+const EMAIL_MEDIUMS = new Set(["email", "e-mail", "newsletter"]);
+const SOCIAL_MEDIUMS = new Set(["social", "social-media", "social_media", "social-network"]);
+const ORGANIC_MEDIUMS = new Set(["organic", "organic-search", "organic_search"]);
+
+const SOCIAL_NAME_RE =
+  /^(facebook|fb|meta|instagram|ig|x|twitter|reddit|linkedin|tiktok|pinterest|youtube|bluesky|threads)$/;
+const GOOGLE_HOST_RE = /(^|\.)google\.(com|[a-z]{2}|(?:co|com)\.[a-z]{2})$/;
+const SEARCH_NAME_RE = /^(google|bing|duckduckgo|yahoo|baidu|yandex|ecosia|brave)$/;
+const EMAIL_SOURCE_RE = /\bnewsletter\b|^(mailchimp|convertkit|beehiiv|substack)$/;
+
+const normalizeHostSimple = (host: string) =>
+  host
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/\.$/, "");
+
+const isSocial = (value: string) =>
+  value !== "" && (hostMatches(value, SOCIAL_DOMAINS) || SOCIAL_NAME_RE.test(value));
+
+const isSearch = (value: string) =>
+  value !== "" &&
+  (hostMatches(value, SEARCH_DOMAINS) || GOOGLE_HOST_RE.test(value) || SEARCH_NAME_RE.test(value));
+
+const cleanParam = (params: URLSearchParams | null, key: string) => {
+  const v = params?.get(key);
+  if (!v) return null;
+  return (v.includes("\u0000") ? v.replaceAll("\u0000", "") : v) || null;
+};
 
 export function visitAcquisition(
   query: string | null,
@@ -17,117 +114,56 @@ export function visitAcquisition(
   // At Umami's 500-character limit the last parameter may end mid-value (or mid-escape).
   const completeQuery =
     query && campaignQueryAtSourceLimit ? query.substring(0, query.lastIndexOf("&")) : query;
-  const params = new URLSearchParams(completeQuery ?? "");
-  const tag = (key: string) => params.get(key)?.replaceAll("\u0000", "") || null;
+  const params = completeQuery ? new URLSearchParams(completeQuery) : null;
   const campaign = sourceCampaign ?? {
-    utmSource: tag("utm_source"),
-    utmMedium: tag("utm_medium"),
-    utmCampaign: tag("utm_campaign"),
-    utmContent: tag("utm_content"),
-    utmTerm: tag("utm_term"),
+    utmSource: cleanParam(params, "utm_source"),
+    utmMedium: cleanParam(params, "utm_medium"),
+    utmCampaign: cleanParam(params, "utm_campaign"),
+    utmContent: cleanParam(params, "utm_content"),
+    utmTerm: cleanParam(params, "utm_term"),
   };
   const { utmSource, utmMedium } = campaign;
-  const clickParams = campaignQueryAtSourceLimit ? new URLSearchParams(query ?? "") : params;
+  const clickParams = campaignQueryAtSourceLimit
+    ? query
+      ? new URLSearchParams(query)
+      : null
+    : params;
+  const sourceClickIds = sourceCampaign?.clickIds;
   // Click IDs in the landing URL, or reported by the service apart from it.
   const hasClickId = (key: string) =>
-    Boolean(clickParams.get(key)?.replaceAll("\u0000", "")) ||
-    Boolean(sourceCampaign?.clickIds?.includes(key));
-  const paidClickId = [
-    "gclid",
-    "dclid",
-    "gbraid",
-    "wbraid",
-    "msclkid",
-    "ttclid",
-    "li_fat_id",
-    "twclid",
-  ].find(hasClickId);
-  const hasFacebookClick = hasClickId("fbclid");
+    Boolean(cleanParam(clickParams, key)) || Boolean(sourceClickIds?.includes(key));
+  let paidClickId: string | undefined;
+  if (clickParams || sourceClickIds?.length) {
+    for (let i = 0; i < PAID_CLICK_IDS.length; i++) {
+      const id = PAID_CLICK_IDS[i] as string;
+      if (hasClickId(id)) {
+        paidClickId = id;
+        break;
+      }
+    }
+  }
+  const hasFacebookClick = clickParams || sourceClickIds?.length ? hasClickId("fbclid") : false;
   const clickIdType = paidClickId ?? (hasFacebookClick ? "fbclid" : null);
-  const medium = utmMedium?.trim().toLowerCase() ?? "";
-  const normalize = (host: string) =>
-    host
-      .trim()
-      .toLowerCase()
-      .replace(/^www\./, "")
-      .replace(/\.$/, "");
-  const referrerHost = normalize(referrer ?? "");
-  const host = hostnames.some((name) => normalize(name) === referrerHost) ? "" : referrerHost;
-  const source = normalize(utmSource ?? "");
+  const medium = utmMedium ? utmMedium.trim().toLowerCase() : "";
+  const referrerHost = referrer ? normalizeHostSimple(referrer) : "";
+  const host =
+    referrerHost &&
+    hostnames.length > 0 &&
+    hostnames.some((name) => normalizeHostSimple(name) === referrerHost)
+      ? ""
+      : referrerHost;
+  const source = utmSource ? normalizeHostSimple(utmSource) : "";
   const platform = source || host;
-  const social = (value: string) =>
-    hostMatches(value, [
-      "facebook.com",
-      "instagram.com",
-      "x.com",
-      "t.co",
-      "twitter.com",
-      "reddit.com",
-      "linkedin.com",
-      "tiktok.com",
-      "pinterest.com",
-      "youtube.com",
-      "bsky.app",
-      "threads.net",
-    ]) ||
-    /^(facebook|fb|meta|instagram|ig|x|twitter|reddit|linkedin|tiktok|pinterest|youtube|bluesky|threads)$/.test(
-      value,
-    );
-  const search = (value: string) =>
-    hostMatches(value, [
-      "bing.com",
-      "duckduckgo.com",
-      "search.yahoo.com",
-      "baidu.com",
-      "yandex.com",
-      "yandex.ru",
-      "ecosia.org",
-      "search.brave.com",
-    ]) ||
-    /(^|\.)google\.(com|[a-z]{2}|(?:co|com)\.[a-z]{2})$/.test(value) ||
-    /^(google|bing|duckduckgo|yahoo|baidu|yandex|ecosia|brave)$/.test(value);
   let channel = host ? "Referral" : "Direct";
-  if (
-    [
-      "cpc",
-      "ppc",
-      "cpm",
-      "cpv",
-      "paid",
-      "paidsearch",
-      "paidsocial",
-      "display",
-      "retargeting",
-      "paid-search",
-      "paid-social",
-      "paid_search",
-      "paid_social",
-    ].includes(medium) ||
-    paidClickId
-  )
-    channel = "Paid";
-  else if (["email", "e-mail", "newsletter"].includes(medium)) channel = "Email";
-  else if (
-    /\bnewsletter\b|^(mailchimp|convertkit|beehiiv|substack)$/.test(source.replace(/[_-]/g, " "))
-  )
-    channel = "Email";
-  else if (["social", "social-media", "social_media", "social-network"].includes(medium))
-    channel = "Social";
-  else if (medium === "organic" && social(platform)) channel = "Social";
-  else if (["organic", "organic-search", "organic_search"].includes(medium))
-    channel = "Organic search";
-  else if (
-    hostMatches(platform, [
-      "chatgpt.com",
-      "claude.ai",
-      "perplexity.ai",
-      "gemini.google.com",
-      "copilot.microsoft.com",
-    ])
-  )
-    channel = "AI assistants";
-  else if (hasFacebookClick || social(platform)) channel = "Social";
-  else if (search(platform)) channel = "Organic search";
+  if ((medium && PAID_MEDIUMS.has(medium)) || paidClickId) channel = "Paid";
+  else if (medium && EMAIL_MEDIUMS.has(medium)) channel = "Email";
+  else if (source && EMAIL_SOURCE_RE.test(source.replace(/[_-]/g, " "))) channel = "Email";
+  else if (medium && SOCIAL_MEDIUMS.has(medium)) channel = "Social";
+  else if (medium === "organic" && isSocial(platform)) channel = "Social";
+  else if (medium && ORGANIC_MEDIUMS.has(medium)) channel = "Organic search";
+  else if (hostMatches(platform, AI_DOMAINS)) channel = "AI assistants";
+  else if (hasFacebookClick || isSocial(platform)) channel = "Social";
+  else if (isSearch(platform)) channel = "Organic search";
   else if (utmSource || utmMedium || campaign.utmCampaign) channel = "Referral";
 
   const { clickIds: _clickIds, ...tags } = campaign as SourceCampaign;

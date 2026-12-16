@@ -25,7 +25,8 @@ const path = (projectId: string, route: string, params: URLSearchParams) =>
 export function useGlance(projectId: string, params: URLSearchParams | null) {
   return useQuery({
     queryKey: ["cards", projectId, "glance", params?.toString()],
-    queryFn: () => api<GlanceAnswer>(path(projectId, "glance", params as URLSearchParams)),
+    queryFn: ({ signal }) =>
+      api<GlanceAnswer>(path(projectId, "glance", params as URLSearchParams), { signal }),
     enabled: !!params,
     placeholderData: keepPreviousData,
   });
@@ -42,7 +43,8 @@ export function useLinks<T extends PageLinksAnswer | GroupLinksAnswer | SiteLink
   const params = scope ? new URLSearchParams(scopeParams(scope)) : null;
   return useQuery({
     queryKey: ["cards", projectId, "links", params?.toString()],
-    queryFn: () => api<T>(path(projectId, "links", params as URLSearchParams)),
+    queryFn: ({ signal }) =>
+      api<T>(path(projectId, "links", params as URLSearchParams), { signal }),
     enabled: !!params,
   });
 }
@@ -52,7 +54,8 @@ export function useGroupBacklinks(projectId: string, groupId: string, on: boolea
   const params = new URLSearchParams({ group: groupId });
   return useQuery({
     queryKey: ["cards", projectId, "backlinks", params.toString()],
-    queryFn: () => api<GroupBacklinksAnswer>(path(projectId, "backlinks", params)),
+    queryFn: ({ signal }) =>
+      api<GroupBacklinksAnswer>(path(projectId, "backlinks", params), { signal }),
     enabled: on,
   });
 }
@@ -62,7 +65,8 @@ export function useSiteBacklinks(projectId: string, on: boolean) {
   const params = new URLSearchParams({ site: "1" });
   return useQuery({
     queryKey: ["cards", projectId, "backlinks", params.toString()],
-    queryFn: () => api<SiteBacklinksAnswer>(path(projectId, "backlinks", params)),
+    queryFn: ({ signal }) =>
+      api<SiteBacklinksAnswer>(path(projectId, "backlinks", params), { signal }),
     enabled: on,
   });
 }
@@ -71,7 +75,8 @@ export function useSiteBacklinks(projectId: string, on: boolean) {
 export function useGroupCards(projectId: string, params: URLSearchParams | null) {
   return useQuery({
     queryKey: ["cards", projectId, "groups", params?.toString()],
-    queryFn: () => api<GroupCardsAnswer>(path(projectId, "groups", params as URLSearchParams)),
+    queryFn: ({ signal }) =>
+      api<GroupCardsAnswer>(path(projectId, "groups", params as URLSearchParams), { signal }),
     enabled: !!params,
     placeholderData: keepPreviousData,
   });

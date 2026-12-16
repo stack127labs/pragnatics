@@ -16,6 +16,7 @@ import { type RefObject, useLayoutEffect, useMemo, useRef, useState } from "reac
 import { useDelayedBusy, useHeldHeight } from "../../../hooks/use-delayed-busy.ts";
 import { axisLabel, pointTitle } from "../../../lib/analytics.ts";
 import { isolatedValues } from "../../../lib/analytics-glance.ts";
+import { chipBase, chipTone } from "../../../lib/glance-styles.ts";
 import {
   chartHeight,
   FRESH_DOTS,
@@ -28,7 +29,6 @@ import { Skeleton } from "../../../ui/supabase/src/components/shadcn/ui/skeleton
 import { cn } from "../../../ui/supabase/src/lib/utils/cn.ts";
 import { Chart } from "../../chart/Chart.tsx";
 import { Failed } from "../../dashboard/Failed.tsx";
-import { chipBase, chipTone } from "../../dashboard/QuickGlance.tsx";
 import { InfoTip, NumberText } from "../../report/InfoTip.tsx";
 import { SourceLabel } from "../../report/SourceLabel.tsx";
 import {
@@ -62,15 +62,26 @@ const deltaClass =
 const vsClass = "tabular truncate text-xs leading-4 text-foreground-lighter";
 const gridClass = "grid grid-cols-2 gap-px border-b bg-border @min-[560px]:grid-cols-4";
 
-/** The component's own width, measured before paint and kept up to date. */
+/** Maps raw container width to the 5 discrete breakpoints that affect chart height or label count. */
+function widthBucket(w: number): number {
+  if (w < 420) return 320;
+  if (w < 560) return 480;
+  if (w < 820) return 680;
+  if (w < 1000) return 900;
+  return 1200;
+}
+
+/** The component's width bucket, measured before paint and updated only across layout breakpoints. */
 function useWidth(ref: RefObject<HTMLElement | null>) {
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setWidth(el.getBoundingClientRect().width);
+    setWidth(widthBucket(el.getBoundingClientRect().width));
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
+      if (!entry) return;
+      const next = widthBucket(entry.contentRect.width);
+      setWidth((prev) => (prev === next ? prev : next));
     });
     observer.observe(el);
     return () => observer.disconnect();

@@ -4,8 +4,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { type ReloadState, reloading } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import type { Connector, Project } from "../../lib/api.ts";
 import { connectorsQuery } from "../../lib/connectors.ts";
 import type { DateRangeValue } from "../../lib/date-range.ts";
@@ -18,17 +19,11 @@ import {
   withGithubRepo,
   withGithubState,
 } from "../../lib/github-search.ts";
-import { today as todayIn } from "../../lib/sync-history.ts";
 import { ALL_REPOS } from "./GithubHeader.tsx";
 
-/** Today as a UTC day, checked again every minute (a page left open past midnight). */
+/** Today as a UTC day, checked again every minute (updates state only on day change). */
 export function useUtcToday() {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  return todayIn("UTC", now);
+  return useToday("UTC");
 }
 
 /** The project's GitHub connectors, in the API's order. */
@@ -44,6 +39,10 @@ export function useGithubSection(project: Project) {
   const today = useUtcToday();
   const { from, to } = githubResolvedRange(search, today);
   const { query: connectors, repos, loaded } = useGithubConnectors(project.id);
+  const projectGithubRepos = useMemo(
+    () => (project.connectors ?? []).filter((c) => c.type === "github"),
+    [project.connectors],
+  );
   // The address may name a repo by its connector ID or its owner/name
   // (case-insensitive, matching packages/stats/src/github.ts); one not in
   // the project shows every repo.
@@ -51,8 +50,17 @@ export function useGithubSection(project: Project) {
   const match = wantedRepo
     ? repos.find((c) => c.id.toLowerCase() === wantedRepo || c.label.toLowerCase() === wantedRepo)
     : undefined;
-  const repoId = match?.id;
-  const singleRepo = repos.length === 1 || !!repoId;
+  const repoId =
+    match?.id ??
+    (wantedRepo
+      ? projectGithubRepos.find((c) => c.id.toLowerCase() === wantedRepo)?.id
+      : undefined);
+  const singleRepo = (loaded ? repos.length : projectGithubRepos.length) === 1 || !!repoId;
+  // When no specific repo slug needs label resolution, start GitHub queries immediately
+  // using project.connectors instead of waiting for GET /connectors first.
+  const ready = loaded
+    ? repos.length > 0
+    : projectGithubRepos.length > 0 && (!wantedRepo || !!repoId);
 
   const setSearch = useCallback(
     (next: (prev: GithubSearch) => GithubSearch) =>
@@ -70,7 +78,7 @@ export function useGithubSection(project: Project) {
     repos,
     loaded,
     /** Connectors known and at least one repo: the answers may be asked for. */
-    ready: loaded && repos.length > 0,
+    ready,
     repoId,
     singleRepo,
     multiRepo: !singleRepo,

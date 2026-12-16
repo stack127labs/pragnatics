@@ -27,13 +27,14 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { DropdownButton } from "../../components/dashboard/DropdownButton.tsx";
 import { Note } from "../../components/dashboard/Note.tsx";
 import { QuickGlance } from "../../components/dashboard/QuickGlance.tsx";
 import { InfoTip } from "../../components/report/InfoTip.tsx";
 import { PeriodLine } from "../../components/site/SiteHeader.tsx";
 import { reloading } from "../../hooks/use-delayed-busy.ts";
+import { useToday } from "../../hooks/use-today.ts";
 import {
   addValue,
   type Change,
@@ -67,14 +68,16 @@ import {
 } from "../../lib/bing-page.ts";
 import { serviceName } from "../../lib/connectors.ts";
 import { type BingCrawlAnswer, viewOf } from "../../lib/crawl.ts";
-import { rangeNameAndDates, resolveRange, todayIn } from "../../lib/date-range.ts";
+import { rangeNameAndDates, resolveRange } from "../../lib/date-range.ts";
 import { forConnector, SearchConnectorContext } from "../../lib/search-connector.ts";
 import { legendLabels } from "../../lib/search-numbers.ts";
+import { Skeleton } from "../../ui/supabase/src/components/shadcn/ui/skeleton.tsx";
 import { PageHeader } from "../analytics/controls.tsx";
 import { ViewTabs } from "../search/crawl.tsx";
-import { BingCrawl } from "./crawl.tsx";
 import { BingFilters } from "./filters.tsx";
 import { PagesCard, PagesFullList } from "./pages.tsx";
+
+const BingCrawl = lazy(() => import("./crawl.tsx").then((m) => ({ default: m.BingCrawl })));
 
 const route = getRouteApi("/p/$slug/connectors/$connectorId");
 
@@ -85,13 +88,8 @@ export function BingPage({ project, connector }: { project: Project; connector: 
   const service = serviceName(connector.type);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
   // Bing's days are UTC days.
-  const today = todayIn(BING_TIME_ZONE, now);
+  const today = useToday(BING_TIME_ZONE);
 
   const setChoice = useCallback(
     (change: Change) =>
@@ -254,18 +252,20 @@ export function BingPage({ project, connector }: { project: Project; connector: 
 
         {view === "crawl" ? (
           badDates ? null : (
-            <BingCrawl
-              projectId={project.id}
-              crawl={crawl}
-              compare={compare}
-              period={period}
-              empty={empty}
-              listParams={crawlListParams}
-              rangeParams={rangeParams}
-              slug={project.slug}
-              search={search}
-              today={today}
-            />
+            <Suspense fallback={<Skeleton className="h-80 w-full rounded-lg" />}>
+              <BingCrawl
+                projectId={project.id}
+                crawl={crawl}
+                compare={compare}
+                period={period}
+                empty={empty}
+                listParams={crawlListParams}
+                rangeParams={rangeParams}
+                slug={project.slug}
+                search={search}
+                today={today}
+              />
+            </Suspense>
           )
         ) : badDates ? null : empty || (filtered && noWeek) ? (
           // Never zeros: a range with no Bing day (or, filtered, no whole

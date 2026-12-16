@@ -548,8 +548,13 @@ describe.skipIf(!canRun)("Pragnatics browser end-to-end checks", () => {
           },
           ...(req.method !== "GET" && req.method !== "HEAD" ? { body: buf } : {}),
         });
-        res.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()));
-        res.end(Buffer.from(await upstream.arrayBuffer()));
+        const resBody = Buffer.from(await upstream.arrayBuffer());
+        const resHeaders = Object.fromEntries(upstream.headers.entries());
+        // Node fetch() transparently decompresses the body, so drop stale encoding/length headers.
+        delete resHeaders["content-encoding"];
+        resHeaders["content-length"] = String(resBody.length);
+        res.writeHead(upstream.status, resHeaders);
+        res.end(resBody);
       });
     });
     await new Promise<void>((r) => proxyServer.listen(0, "127.0.0.1", r));

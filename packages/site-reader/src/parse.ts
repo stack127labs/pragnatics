@@ -121,6 +121,10 @@ export interface SitemapEntry {
 /** An element name with any namespace prefix (`loc`, `sm:loc`, `ns-1:loc`). */
 const PREFIX = "(?:[a-z_][\\w.-]*:)?";
 
+const ELEMENT_RES = new Map<string, RegExp>();
+const SITEMAP_INDEX_RE = new RegExp(`<${PREFIX}sitemapindex[\\s>/]`, "i");
+const ATOM_LINK_RE = new RegExp(`<${PREFIX}link\\b([^>]*)>`, "gi");
+
 /**
  * The text of each `name` element in `xml`, with the prefix it was written
  * with: `<loc>`, `<loc >`, `<loc xml:lang="en">`, `<sm:loc>`, `</loc >` all
@@ -128,10 +132,12 @@ const PREFIX = "(?:[a-z_][\\w.-]*:)?";
  */
 function elements(xml: string, name: string) {
   const found: { prefix: string; text: string }[] = [];
-  const re = new RegExp(
-    `<(${PREFIX})${name}(?:\\s[^>]*)?(?<!/)>([\\s\\S]*?)</\\1${name}\\s*>`,
-    "gi",
-  );
+  let re = ELEMENT_RES.get(name);
+  if (!re) {
+    re = new RegExp(`<(${PREFIX})${name}(?:\\s[^>]*)?(?<!/)>([\\s\\S]*?)</\\1${name}\\s*>`, "gi");
+    ELEMENT_RES.set(name, re);
+  }
+  re.lastIndex = 0;
   for (const m of xml.matchAll(re)) found.push({ prefix: m[1] ?? "", text: m[2] ?? "" });
   return found;
 }
@@ -163,7 +169,7 @@ export function parseSitemap(xml: string): { kind: "index" | "pages"; entries: S
         .filter((line) => /^https?:\/\/\S+$/i.test(line))
         .map((loc) => ({ loc, lastmod: null })),
     };
-  const kind = new RegExp(`<${PREFIX}sitemapindex[\\s>/]`, "i").test(text) ? "index" : "pages";
+  const kind = SITEMAP_INDEX_RE.test(text) ? "index" : "pages";
   const entries: SitemapEntry[] = [];
   for (const block of elements(text, kind === "index" ? "sitemap" : "url")) {
     const locs = elements(block.text, "loc");
@@ -185,7 +191,8 @@ export function parseSitemap(xml: string): { kind: "index" | "pages"; entries: S
       entries.push({ loc: value, lastmod: dateOf(elements(item.text, "pubDate")[0]?.text) });
   }
   for (const entry of elements(text, "entry")) {
-    const links = [...entry.text.matchAll(new RegExp(`<${PREFIX}link\\b([^>]*)>`, "gi"))];
+    ATOM_LINK_RE.lastIndex = 0;
+    const links = [...entry.text.matchAll(ATOM_LINK_RE)];
     const attrs = (links.find((l) => /rel\s*=\s*["']alternate["']/i.test(l[1] ?? "")) ??
       links.find((l) => !/rel\s*=/i.test(l[1] ?? "")))?.[1];
     const href = attrs ? /href\s*=\s*(["'])([\s\S]*?)\1/i.exec(attrs)?.[2] : undefined;
@@ -265,12 +272,16 @@ export const MAX_PAGE_LINKS = 5000;
 /** Schemes that never lead to a page: `javascript:`, `mailto:`, `tel:`, `data:` and the like. */
 const NOT_A_PAGE = /^(?:javascript|mailto|tel|sms|data|blob|file|ftp|about|chrome):/i;
 
+const ATTR_RES = new Map<string, RegExp>();
+
 /** An attribute's value from a tag's attribute text: quoted, single-quoted or bare. */
 function attribute(attrs: string, name: string): string | null {
-  const m = new RegExp(
-    `(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`,
-    "i",
-  ).exec(attrs);
+  let re = ATTR_RES.get(name);
+  if (!re) {
+    re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i");
+    ATTR_RES.set(name, re);
+  }
+  const m = re.exec(attrs);
   if (!m) return null;
   return decode(m[1] ?? m[2] ?? m[3] ?? "");
 }

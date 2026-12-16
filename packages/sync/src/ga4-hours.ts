@@ -152,8 +152,36 @@ export function zoneOffset(tz: string, ms: number) {
     formats.set(tz, f);
   }
   const parts = f.formatToParts(ms);
-  const n = (type: string) => Number(parts.find((x) => x.type === type)?.value);
-  return Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second")) - ms;
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i] as Intl.DateTimeFormatPart;
+    switch (p.type) {
+      case "year":
+        year = Number(p.value);
+        break;
+      case "month":
+        month = Number(p.value);
+        break;
+      case "day":
+        day = Number(p.value);
+        break;
+      case "hour":
+        hour = Number(p.value);
+        break;
+      case "minute":
+        minute = Number(p.value);
+        break;
+      case "second":
+        second = Number(p.value);
+        break;
+    }
+  }
+  return Date.UTC(year, month - 1, day, hour, minute, second) - ms;
 }
 
 /**
@@ -461,22 +489,29 @@ export function hourRows(
   rows: Ga4Row[],
   piece: [number, number],
 ): Record<string, unknown>[] {
-  const days = new Map<string, { at: number; minutes: number }[]>();
+  const days = new Map<string, { zone: string; hours: { at: number; minutes: number }[] }>();
+  const spans = new Map<string, { at: number; minutes: number }>();
   const out = new Map<string, Record<string, unknown>>();
   for (const { keys, values } of rows) {
     const k = keys.map(clean);
     const dh = k[0] ?? "";
     const date = `${dh.slice(0, 4)}-${dh.slice(4, 6)}-${dh.slice(6, 8)}`;
     if (inSpans(ctx.copied, date)) continue;
-    let hours = days.get(date);
-    if (!hours) {
-      hours = dayHours(date, ctx.zoneOn(date));
-      days.set(date, hours);
+    let day = days.get(date);
+    if (!day) {
+      const zone = ctx.zoneOn(date);
+      day = { zone, hours: dayHours(date, zone) };
+      days.set(date, day);
     }
     const index = Number(dh.slice(8, 10));
-    if (!hours[index]) continue;
+    if (!day.hours[index]) continue;
     // The piece [from, to) of the hour, as the clock reads it that day.
-    const span = pieceOf(date, index, piece, ctx.zoneOn(date), hours);
+    const spanKey = `${date}:${index}`;
+    let span = spans.get(spanKey);
+    if (!span) {
+      span = pieceOf(date, index, piece, day.zone, day.hours);
+      spans.set(spanKey, span);
+    }
     const v = rowValues(ctx, kind, name, k, values);
     if (!v) continue;
     const row: Record<string, unknown> = {

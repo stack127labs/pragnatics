@@ -391,14 +391,22 @@ export interface Ga4SyncOptions extends SyncOptions {
 // Days: the property's own days.
 // ---------------------------------------------------------------------------
 
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+
 /** Today in a time zone (YYYY-MM-DD). */
-export const dayIn = (timeZone: string, now: Date) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+export const dayIn = (timeZone: string, now: Date) => {
+  let fmt = dayFormatters.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    dayFormatters.set(timeZone, fmt);
+  }
+  return fmt.format(now);
+};
 
 export const addDays = (day: string, days: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
@@ -1403,21 +1411,19 @@ async function writePage(
       await markTotals(tx, ctx, ["totals_days", "totals_day_state"], readFrom, readTo);
     } else if (name === "dailyRates") {
       // GA4's average session length × sessions: the day's total visit seconds.
-      for (const r of report.rows.filter((x) => totalsDay(x.keys[0] as string)))
-        await tx
-          .update(totalsDays)
-          .set({
-            visitSeconds:
-              r.values[0] === undefined || r.values[0] === null
-                ? null
-                : sql`${r.values[0]}::float8 * ${totalsDays.visits}`,
-          })
-          .where(
-            and(
-              eq(totalsDays.connectorId, ctx.connectorId),
-              eq(totalsDays.date, r.keys[0] as string),
-            ),
-          );
+      const rateRows = report.rows
+        .filter((x) => totalsDay(x.keys[0] as string))
+        .map((r) => ({
+          date: r.keys[0] as string,
+          rate: r.values[0] === undefined || r.values[0] === null ? null : r.values[0],
+        }));
+      if (rateRows.length > 0) {
+        await tx.execute(sql`
+          update ${totalsDays} t
+          set visit_seconds = case when u.rate is null then null else u.rate * t.visits end
+          from jsonb_to_recordset(${JSON.stringify(rateRows)}::jsonb) as u(date date, rate float8)
+          where t.connector_id = ${ctx.connectorId} and t.date = u.date`);
+      }
       await markTotals(tx, ctx, ["totals_days"], readFrom, readTo);
     } else if (name === "usersWeek" || name === "usersMonth") {
       const period = name === "usersWeek" ? "week" : "month";

@@ -818,10 +818,20 @@ async function locked(
   const outOfTime = (message: string) => new StepTimeout(message, step, budget);
   try {
     return await conn.db.transaction(async (raw) => {
+      let lastSetMs = Number.POSITIVE_INFINITY;
       const limit = async () => {
         const ms = Math.floor(until - Date.now());
         if (ms <= 0) throw outOfTime(`${step.what}: out of its ${budget} ms`);
-        await raw.execute(sql.raw(`set local statement_timeout = ${ms}`));
+        // Avoid sending an extra SET LOCAL roundtrip before every fast statement:
+        // update only on the first query or once remaining budget shrinks noticeably.
+        if (
+          lastSetMs === Number.POSITIVE_INFINITY ||
+          lastSetMs - ms >= 100 ||
+          ms < lastSetMs * 0.8
+        ) {
+          lastSetMs = ms;
+          await raw.execute(sql.raw(`set local statement_timeout = ${ms}`));
+        }
       };
       // Every statement of the step goes through `limit` first.
       const tx = new Proxy(raw, {

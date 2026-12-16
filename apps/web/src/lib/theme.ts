@@ -3,7 +3,7 @@
 // first paint; this keeps it applied and lets screens change it.
 
 import { useCallback, useSyncExternalStore } from "react";
-import { resolveColor } from "./color.ts";
+import { clearColorCache, resolveColor } from "./color.ts";
 
 export type ThemeChoice = "system" | "light" | "dark";
 const KEY = "pragnatics-theme";
@@ -25,6 +25,7 @@ function apply() {
   const root = document.documentElement;
   root.dataset.theme = dark ? "dark" : "light";
   root.style.colorScheme = dark ? "dark" : "light";
+  clearColorCache();
   // The browser bar and the installed app's title bar take the page colour.
   const background = resolveColor("var(--background)");
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", background);

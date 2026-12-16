@@ -284,8 +284,9 @@ async function settingsBlocker(
   caller: Caller,
   users: { id: string; name: string }[],
   what: "settings" | "name" | "page rules" = "settings",
+  knownRoles?: Map<string, string>,
 ): Promise<string | null> {
-  const roles = await visibleProjects(db, caller);
+  const roles = knownRoles ?? (await visibleProjects(db, caller));
   const blocked = users.filter((u) => {
     const role = roles.get(u.id);
     return role !== "manager" && role !== "admin";
@@ -316,9 +317,9 @@ async function settingsBlocker(
 
 /** Every project that uses any of these connectors, once each. */
 async function rulesUsers(db: Pick<Database, "select">, connectorIds: string[]) {
+  const lists = await Promise.all(connectorIds.map((id) => connectorProjects(db, id)));
   const users = new Map<string, { id: string; name: string }>();
-  for (const id of connectorIds)
-    for (const u of await connectorProjects(db, id)) users.set(u.id, u);
+  for (const list of lists) for (const u of list) users.set(u.id, u);
   return [...users.values()];
 }
 
@@ -603,9 +604,11 @@ export function connectorRoutes(
   // Settings: limits that can change, and the ones fixed when it was added.
   const settingsAnswer = async (caller: Caller, projectId: string, connectorId: string) => {
     const row = await projectConnector(db, projectId, connectorId);
-    const users = await connectorProjects(db, row.id);
-    const roles = await visibleProjects(db, caller);
-    const blocker = await settingsBlocker(db, caller, users);
+    const [users, roles] = await Promise.all([
+      connectorProjects(db, row.id),
+      visibleProjects(db, caller),
+    ]);
+    const blocker = await settingsBlocker(db, caller, users, "settings", roles);
     return {
       connector: { id: row.id, type: row.type, name: row.name },
       usedBy: {

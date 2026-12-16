@@ -979,8 +979,10 @@ export async function gscTotals(db: Db, q: GscQuery) {
     what: "Totals",
   });
   r.meta.filterFields = gscFilterFields(r.type);
-  const now = await period(db, r, r.range, new Set(r.freshDays));
-  const was = r.prev ? await period(db, r, r.prev, new Set()) : null;
+  const [now, was] = await Promise.all([
+    period(db, r, r.range, new Set(r.freshDays)),
+    r.prev ? period(db, r, r.prev, new Set()) : null,
+  ]);
   const filterNotes =
     r.field === "page"
       ? [GSC_NOTES.pageFilter, GSC_NOTES.byPage]

@@ -179,7 +179,8 @@ export function useHeldHeight(
   const released = useRef(false);
   const [, rerender] = useState(0);
   const watched = useRef<{ el: HTMLElement; observer: ResizeObserver } | null>(null);
-  // After every render: follow the element, and measure it while not holding.
+
+  // Follow element swaps (cheap pointer check) without forcing layout on every render.
   useLayoutEffect(() => {
     holding.current = hold;
     if (!hold) released.current = false;
@@ -188,28 +189,28 @@ export function useHeldHeight(
       watched.current?.observer.disconnect();
       watched.current = null;
       if (el) {
-        const observer = new ResizeObserver(() => {
+        const observer = new ResizeObserver((entries) => {
           if (!el.isConnected) return;
-          const r = el.getBoundingClientRect();
-          if (!holding.current) size.current = { height: r.height, width: r.width };
-          else if (
-            !released.current &&
-            size.current &&
-            Math.abs(r.width - size.current.width) > 1
-          ) {
+          const entry = entries[0];
+          const box = entry?.borderBoxSize?.[0];
+          const width = box ? box.inlineSize : el.getBoundingClientRect().width;
+          const height = box ? box.blockSize : el.getBoundingClientRect().height;
+          if (!holding.current) size.current = { height, width };
+          else if (!released.current && size.current && Math.abs(width - size.current.width) > 1) {
             released.current = true;
             rerender((n) => n + 1);
           }
         });
         observer.observe(el);
         watched.current = { el, observer };
+        if (!hold) {
+          const r = el.getBoundingClientRect();
+          size.current = { height: r.height, width: r.width };
+        }
       }
     }
-    if (el && !hold) {
-      const r = el.getBoundingClientRect();
-      size.current = { height: r.height, width: r.width };
-    }
   });
+
   useEffect(() => () => watched.current?.observer.disconnect(), []);
   return hold && !released.current && size.current
     ? { height: size.current.height, overflow: "hidden" }

@@ -19,6 +19,7 @@ import {
   serviceName,
   WEBSITE_GROUPS,
 } from "../../lib/connectors.ts";
+import { projectsQuery } from "../../lib/projects.ts";
 import { queryClient } from "../../lib/query.ts";
 import { tagAddedLine } from "../../lib/tag.ts";
 import { Button } from "../../ui/supabase/src/components/Button/Button.tsx";
@@ -113,6 +114,7 @@ export function AddConnector({
 
   const onAdded = (results: ConnectorAdded[]) => {
     void queryClient.invalidateQueries({ queryKey: connectorsQuery(project.id).queryKey });
+    void queryClient.invalidateQueries({ queryKey: projectsQuery.queryKey });
     setAdded(results);
   };
   const props = { project, secondary, onAdded };
