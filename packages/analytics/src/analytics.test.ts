@@ -16,6 +16,7 @@ import {
   analyticsWaiting,
   checkCopyFolder,
   markAllAnalytics,
+  type QueryOptions,
   refreshAllAnalytics,
   refreshAnalytics,
 } from "./index.ts";
@@ -121,6 +122,30 @@ describe.skipIf(!url)("counting copy", () => {
       sql`select vr.country from pageviews p join visitors vr on vr.id = p.visitor_id limit 1`,
     );
     expect(joined).toEqual([{ country: "US" }]);
+  });
+
+  it("reads totals months far from the raw days' ranges, and skips only months not named", async () => {
+    const [project] = await conn.db.insert(schema.projects).values({ name: "Totals" }).returning();
+    const ga4 = await addTestConnector(conn.db, project?.id ?? "", { type: "ga4", name: "G" });
+    for (const date of ["2026-03-10", "2026-11-03"])
+      await conn.db.insert(schema.totalsDays).values({ connectorId: ga4.id, date, pageviews: 5 });
+    await markAllAnalytics(conn, ga4.id);
+    expect((await refreshAnalytics(conn, ga4.id, { dir })).status).toBe("done");
+    const days = (options: QueryOptions) =>
+      new AnalyticsEngine(dir).query<{ n: number }>(
+        ga4.id,
+        sql`select count(*) as n from totals_days`,
+        options,
+      );
+    // A question over raw and totals days gives its raw days' times only.
+    const ranges: [Date, Date][] = [
+      [new Date("2026-11-03T00:00:00Z"), new Date("2026-11-04T00:00:00Z")],
+    ];
+    expect(await days({ ranges })).toEqual([{ n: 2 }]);
+    expect(await days({ ranges, months: ["2026-11"] })).toEqual([{ n: 1 }]);
+    // The other tests count this file's one website connector.
+    await conn.db.delete(schema.connectors).where(eq(schema.connectors.id, ga4.id));
+    await rm(join(dir, ga4.id), { recursive: true });
   });
 
   it("finds copies the worker finished in another folder than the server's", async () => {

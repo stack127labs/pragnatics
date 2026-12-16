@@ -95,34 +95,14 @@ function daysFor(files: PartFile[], ranges: [Date, Date][] | undefined) {
   return files.filter((f) => wanted.has(f.part));
 }
 
-/** Month files overlapping explicit months or ranges (with +/- 1 month safety buffer). */
-function monthsFor(
-  files: PartFile[],
-  months: string[] | undefined,
-  ranges: [Date, Date][] | undefined,
-) {
-  if (months) {
-    const wanted = new Set(months);
-    return files.filter((f) => !MONTH_PART.test(f.part) || wanted.has(f.part));
-  }
-  if (!ranges) return files;
-  const wanted = new Set<string>();
-  const pad = 32 * DAY_MS;
-  for (const [from, to] of ranges) {
-    const start = new Date(from.getTime() - pad);
-    const end = new Date(to.getTime() + pad);
-    let y = start.getUTCFullYear();
-    let m = start.getUTCMonth() + 1;
-    const ey = end.getUTCFullYear();
-    const em = end.getUTCMonth() + 1;
-    while (y < ey || (y === ey && m <= em)) {
-      wanted.add(`${y}-${String(m).padStart(2, "0")}`);
-      if (++m > 12) {
-        m = 1;
-        y++;
-      }
-    }
-  }
+/**
+ * The files of the months a question names. Only those: `ranges` are the raw
+ * days' times, and a question over raw and totals days (stats' mixed.ts) reads
+ * totals months far outside them.
+ */
+function monthsFor(files: PartFile[], months: string[] | undefined) {
+  if (!months) return files;
+  const wanted = new Set(months);
   return files.filter((f) => !MONTH_PART.test(f.part) || wanted.has(f.part));
 }
 
@@ -305,7 +285,7 @@ export class AnalyticsEngine {
         t.split === "block"
           ? all
           : "month" in t.split
-            ? monthsFor(all, months, ranges)
+            ? monthsFor(all, months)
             : "day" in t.split
               ? // Day parts only (a file of another split is not this layout's).
                 all.filter((f) => DAY_PART.test(f.part) && (!daySet || daySet.has(f.part)))

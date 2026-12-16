@@ -43,8 +43,12 @@ async function fileStamp(path: string): Promise<string> {
  * read-only project API endpoints.
  *
  * Every request validates a live, lightweight project version key (single-flighted
- * across concurrent requests on the same dashboard load), guaranteeing zero stale
- * reads when HTTP writes, syncs, DuckDB refreshes, or direct DB mutations occur.
+ * across concurrent requests on the same dashboard load), so HTTP writes, syncs
+ * and counting copy refreshes show at once. The check runs on every request, so
+ * it must stay far cheaper than the answers: index lookups only, never a count
+ * of a table that grows with the site (its pages, links, pageviews or events).
+ * What it leaves out, the site reader's progress between two finished sitemap
+ * reads, shows within a minute: a version never lasts longer (minuteBucket).
  */
 export class ApiResponseCache {
   private entries = new Map<string, CachedJson>();
@@ -62,11 +66,14 @@ export class ApiResponseCache {
   /** Invalidates cached answers for one project immediately after a write route. */
   bumpProject(projectId: string) {
     this.epochs.set(projectId, (this.epochs.get(projectId) ?? 0) + 1);
+    // A check that started before the write must not answer requests after it.
+    this.inflightVersions.delete(projectId);
   }
 
   /** Invalidates cached answers across all projects (global mutations). */
   bumpAll() {
     this.globalEpoch++;
+    this.inflightVersions.clear();
   }
 
   /** Live version fingerprint for one project (single-flighted across concurrent calls). */
@@ -109,12 +116,14 @@ export class ApiResponseCache {
         (select (select count(*)::text || ':' || coalesce(max(created_at)::text, '') from page_groups where project_id = ${projectId})
           || '|' || (select count(*)::text from page_group_rules r join page_groups g on g.id = r.group_id where g.project_id = ${projectId})
           || '|' || (select count(*)::text from page_group_pages gp join page_groups g on g.id = gp.group_id where g.project_id = ${projectId})) as g_sig,
-        (select coalesce(sitemaps_read_at::text, '') from site_reader_state where project_id = ${projectId})
-          || '|' || (select count(*)::text || ':' || coalesce(max(read_at)::text, '') || ':' || coalesce(max(links_read_at)::text, '') from site_pages where project_id = ${projectId})
-          || '|' || (select count(*)::text from site_links where project_id = ${projectId}) as s_sig,
+        (select coalesce(sitemaps_read_at::text, '') from site_reader_state where project_id = ${projectId}) as s_sig,
         (select count(*)::text || ':' || coalesce(max(finished_at)::text, '') from sync_runs where connector_id in (select id from pc)) as r_sig,
-        (select coalesce(max(viewed_at)::text, '') from pageviews where connector_id in (select id from pc where type = 'pragnatics') and not is_bot)
-          || '|' || coalesce((select max(occurred_at)::text from events where connector_id in (select id from pc where type = 'pragnatics') and not is_bot), '')
+        -- Per connector, so each max is one step in (connector_id, time); bots too
+        -- (a tag may keep them).
+        coalesce((select string_agg(concat_ws(':',
+            (select max(p.viewed_at) from pageviews p where p.connector_id = pc.id),
+            (select max(e.occurred_at) from events e where e.connector_id = pc.id)), ',' order by pc.id)
+          from pc where pc.type = 'pragnatics'), '')
           || '|' || coalesce((select count(*)::text || ':' || max(read_at)::text from gsc_day_state where connector_id in (select id from pc where type = 'gsc')), '')
           || '|' || coalesce((select count(*)::text || ':' || max(read_at)::text from ad_day_state where connector_id in (select id from pc where type not in ('umami', 'pragnatics', 'ga4', 'gsc', 'bing', 'github'))), '')
           || '|' || coalesce((select max(day)::text || ':' || count(*)::text from bing_daily where connector_id in (select id from pc where type = 'bing')), '')
