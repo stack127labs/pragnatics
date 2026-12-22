@@ -22,7 +22,7 @@
     "lucide-react": "^1.94.0",
     "radix-ui": "^1.9.0",
     "react": "^19.2.6",
-    "react-day-picker": "^9.11.1",
+    "react-day-picker": "^10.0.2",
     "react-dom": "^19.2.6",
     "react-hook-form": "^7.93.0",
     "react-resizable-panels": "^4.27.5",
