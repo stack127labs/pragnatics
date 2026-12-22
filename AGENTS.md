@@ -40,6 +40,15 @@ Contributor and coding-agent guidelines for the Pragnatics repository.
 - `testing/e2e` — real-browser end-to-end tests (`pnpm test:e2e`)
 - `docs/` — [self-host.md](docs/self-host.md), [api.md](docs/api.md), [script-tracker.md](docs/script-tracker.md), [brand-and-design.md](docs/brand-and-design.md). Keep docs accurate when behaviour changes.
 
+## File structure
+
+- **Keep files small.** Aim for under about 500 lines. Split a file before it passes 1,000.
+- **A big module is a door file plus a folder of the same name.** `packages/stats/src/totals.ts` holds the module's overview comment and only re-exports from `packages/stats/src/totals/*.ts`, where the code lives. Code outside the folder imports the door, never a file inside the folder. Files inside the folder import each other directly, never their own door.
+- **Name a file after what it holds** (`rank.ts`, `sitemap-walk.ts`, `Legend.tsx`), and start it with a one-line comment that says so. A new export goes in the file of its topic and is added to the door's list.
+- **No import cycles between the files of one folder.** Shared types and small helpers sit at the bottom; the public entry functions sit on top.
+- **Functions that register many things are cut by topic.** API routes are in `apps/api/src/server/*-routes.ts`, MCP tools in `apps/api/src/mcp/*-tool.ts`, CLI commands in `apps/cli/src/commands/*.ts`. What they share is in that folder's context file (`server/context.ts`, `mcp/context.ts`, `mcp/tools-context.ts`, `apps/cli/src/lib/`). Add a new route, tool or command to the file of its topic.
+- **Database tables** are in `packages/db/src/schema/*.ts`, one file per area; `packages/db/src/schema.ts` re-exports them all.
+
 ## Safety and testing rules
 
 - **Never read, print, edit or commit `.env` files or secrets.** Never pass secrets on a command line.
