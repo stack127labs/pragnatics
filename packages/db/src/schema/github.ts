@@ -120,6 +120,12 @@ export const githubReleaseAssets = pgTable(
   },
   (t) => [
     primaryKey({ name: "github_release_assets_pkey", columns: [t.connectorId, t.assetId, t.day] }),
+    index("github_release_assets_release_idx").on(
+      t.connectorId,
+      t.releaseId,
+      t.assetId,
+      t.day.desc().nullsFirst(),
+    ),
   ],
 );
 
@@ -203,6 +209,10 @@ export const githubIssues = pgTable(
   (t) => [
     primaryKey({ name: "github_issues_pkey", columns: [t.connectorId, t.number] }),
     index("github_issues_updated_idx").on(t.connectorId, t.updatedAt),
+    index("github_issues_state_pr_idx").on(t.connectorId, t.state, t.isPullRequest),
+    index("github_issues_created_idx").on(t.connectorId, t.createdAt),
+    index("github_issues_closed_idx").on(t.connectorId, t.closedAt),
+    index("github_issues_merged_idx").on(t.connectorId, t.mergedAt),
   ],
 );
 
@@ -258,7 +268,11 @@ export const githubDiscussions = pgTable(
     answeredAt: utc("answered_at"),
     closed: boolean("closed").notNull().default(false),
   },
-  (t) => [primaryKey({ name: "github_discussions_pkey", columns: [t.connectorId, t.number] })],
+  (t) => [
+    primaryKey({ name: "github_discussions_pkey", columns: [t.connectorId, t.number] }),
+    index("github_discussions_created_idx").on(t.connectorId, t.createdAt),
+    index("github_discussions_updated_idx").on(t.connectorId, t.updatedAt),
+  ],
 );
 
 /** Weekly code churn (/stats/code_frequency): lines added and removed per UTC Sunday week. */

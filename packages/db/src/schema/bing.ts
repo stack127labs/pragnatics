@@ -65,6 +65,7 @@ export const bingPages = pgTable(
   (t) => [
     primaryKey({ name: "bing_pages_pkey", columns: [t.connectorId, t.week, t.page] }),
     index("bing_pages_page_key_idx").on(t.connectorId, t.pageKey),
+    index("bing_pages_page_key_week_idx").on(t.connectorId, t.pageKey, t.week),
   ],
 );
 
@@ -122,6 +123,7 @@ export const bingPositions = pgTable(
       name: "bing_positions_pkey",
       columns: [t.connectorId, t.page, t.term, t.week, t.position],
     }),
+    index("bing_positions_page_key_idx").on(t.connectorId, t.pageKey, t.term, t.week),
   ],
 );
 
@@ -142,6 +144,7 @@ export const bingUrlInfo = pgTable(
   (t) => [
     primaryKey({ name: "bing_url_info_pkey", columns: [t.connectorId, t.page, t.day] }),
     index("bing_url_info_page_key_idx").on(t.connectorId, t.pageKey),
+    index("bing_url_info_latest_idx").on(t.connectorId, t.page, t.day.desc().nullsFirst()),
   ],
 );
 
@@ -161,7 +164,10 @@ export const bingSitemaps = pgTable(
     compressed: boolean("compressed"),
     gone: boolean("gone").notNull().default(false),
   },
-  (t) => [primaryKey({ name: "bing_sitemaps_pkey", columns: [t.connectorId, t.url, t.day] })],
+  (t) => [
+    primaryKey({ name: "bing_sitemaps_pkey", columns: [t.connectorId, t.url, t.day] }),
+    index("bing_sitemaps_day_idx").on(t.connectorId, t.day),
+  ],
 );
 
 export const BING_ISSUE_KINDS = [
@@ -191,6 +197,7 @@ export const bingSiteIssues = pgTable(
       name: "bing_site_issues_pkey",
       columns: [t.connectorId, t.kind, t.item, t.day],
     }),
+    index("bing_site_issues_day_idx").on(t.connectorId, t.day),
     check("bing_site_issues_kind_check", oneOf(t.kind.name, BING_ISSUE_KINDS)),
   ],
 );
@@ -212,6 +219,7 @@ export const bingBacklinks = pgTable(
       name: "bing_backlinks_pkey",
       columns: [t.connectorId, t.page, t.sourceUrl, t.day],
     }),
+    index("bing_backlinks_page_key_idx").on(t.connectorId, t.pageKey),
   ],
 );
 

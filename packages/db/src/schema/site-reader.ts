@@ -60,6 +60,9 @@ export const sitePages = pgTable(
   (t) => [
     primaryKey({ name: "site_pages_pkey", columns: [t.projectId, t.pageKey] }),
     index("site_pages_redirect_idx").on(t.projectId, t.redirectTo),
+    index("site_pages_sitemap_idx").on(t.projectId, t.pageKey).where(sql`in_sitemap`),
+    index("site_pages_due_read_idx").on(t.projectId, t.inSitemap, t.readAt),
+    index("site_pages_sitemaps_gin_idx").using("gin", t.sitemaps),
   ],
 );
 

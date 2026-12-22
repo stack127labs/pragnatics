@@ -45,7 +45,10 @@ export const visitors = pgTable(
     /** True when the hit came from a known bot or crawler (Pragnatics' tag). */
     isBot: boolean("is_bot").notNull().default(false),
   },
-  (t) => [unique("visitors_source_unique").on(t.connectorId, t.sourceVisitorId)],
+  (t) => [
+    unique("visitors_source_unique").on(t.connectorId, t.sourceVisitorId),
+    index("visitors_connector_id_idx").on(t.connectorId, t.id),
+  ],
 );
 
 export const visits = pgTable(
@@ -93,6 +96,8 @@ export const visits = pgTable(
     unique("visits_source_unique").on(t.connectorId, t.sourceVisitId),
     index("visits_connector_started_idx").on(t.connectorId, t.startedAt),
     index("visits_visitor_idx").on(t.visitorId),
+    index("visits_connector_id_idx").on(t.connectorId, t.id),
+    index("visits_visitor_ended_idx").on(t.visitorId, t.endedAt.desc().nullsFirst()),
   ],
 );
 
@@ -149,6 +154,10 @@ export const pageviews = pgTable(
     unique("pageviews_source_unique").on(t.connectorId, t.viewedAt, t.sourcePageviewId),
     index("pageviews_connector_time_idx").on(t.connectorId, t.viewedAt),
     index("pageviews_visit_idx").on(t.visitId),
+    // Newest first, people only: what the dashboard reads by default.
+    index("pageviews_connector_time_human_idx")
+      .on(t.connectorId, t.viewedAt.desc().nullsFirst())
+      .where(sql`not is_bot`),
   ],
 );
 
@@ -218,6 +227,10 @@ export const events = pgTable(
     index("events_pending_properties_idx")
       .on(t.connectorId, t.occurredAt, t.id)
       .where(sql`has_properties and properties_fetched_at is null`),
+    // Newest first, people only, like pageviews_connector_time_human_idx.
+    index("events_connector_time_human_idx")
+      .on(t.connectorId, t.occurredAt.desc().nullsFirst())
+      .where(sql`not is_bot`),
   ],
 );
 

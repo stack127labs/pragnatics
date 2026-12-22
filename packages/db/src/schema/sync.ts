@@ -308,6 +308,14 @@ export const syncRuns = pgTable(
   },
   (t) => [
     index("sync_runs_connector_started_idx").on(t.connectorId, t.startedAt),
+    index("sync_runs_connector_started_desc_idx").on(
+      t.connectorId,
+      t.startedAt.desc().nullsFirst(),
+    ),
+    // Finds a connector's last run that brought data in.
+    index("sync_runs_connector_finished_ok_idx")
+      .on(t.connectorId, t.finishedAt.desc().nullsFirst())
+      .where(sql`status in ('success', 'partial')`),
     check("sync_runs_status_check", oneOf(t.status.name, SYNC_RUN_STATUSES)),
   ],
 );

@@ -3,3 +3,8 @@ packages:
   - "packages/*"
 onlyBuiltDependencies:
   - esbuild
+overrides:
+  # drizzle-kit pulls in esbuild 0.18 through @esbuild-kit, which has a known
+  # dev-server advisory (GHSA-67mh-4wv8-2f99, fixed in 0.25.0). Remove this
+  # once drizzle-kit drops @esbuild-kit.
+  "@esbuild-kit/core-utils>esbuild": "^0.25.0"

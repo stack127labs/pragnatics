@@ -216,7 +216,10 @@ export const gscSitemaps = pgTable(
     contents: jsonb("contents").$type<{ type: string; submitted: number }[]>(),
     gone: boolean("gone").notNull().default(false),
   },
-  (t) => [primaryKey({ name: "gsc_sitemaps_pkey", columns: [t.connectorId, t.path, t.day] })],
+  (t) => [
+    primaryKey({ name: "gsc_sitemaps_pkey", columns: [t.connectorId, t.path, t.day] }),
+    index("gsc_sitemaps_day_idx").on(t.connectorId, t.day),
+  ],
 );
 
 /** Google's index status of one page, a new row only when it changed (URL inspection). */
@@ -242,5 +245,6 @@ export const gscUrlInspection = pgTable(
   (t) => [
     primaryKey({ name: "gsc_url_inspection_pkey", columns: [t.connectorId, t.page, t.day] }),
     index("gsc_url_inspection_page_key_idx").on(t.connectorId, t.pageKey),
+    index("gsc_url_inspection_latest_idx").on(t.connectorId, t.page, t.day.desc().nullsFirst()),
   ],
 );
