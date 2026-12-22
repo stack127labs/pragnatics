@@ -269,7 +269,10 @@ export const visitors = pgTable(
     /** True when the hit came from a known bot or crawler (Pragnatics' tag). */
     isBot: boolean("is_bot").notNull().default(false),
   },
-  (t) => [unique("visitors_source_unique").on(t.connectorId, t.sourceVisitorId)],
+  (t) => [
+    unique("visitors_source_unique").on(t.connectorId, t.sourceVisitorId),
+    index("visitors_connector_id_idx").on(t.connectorId, t.id),
+  ],
 );
 
 export const visits = pgTable(
@@ -317,6 +320,8 @@ export const visits = pgTable(
     unique("visits_source_unique").on(t.connectorId, t.sourceVisitId),
     index("visits_connector_started_idx").on(t.connectorId, t.startedAt),
     index("visits_visitor_idx").on(t.visitorId),
+    index("visits_connector_id_idx").on(t.connectorId, t.id),
+    index("visits_visitor_ended_idx").on(t.visitorId, t.endedAt.desc().nullsFirst()),
   ],
 );
 
@@ -373,6 +378,10 @@ export const pageviews = pgTable(
     unique("pageviews_source_unique").on(t.connectorId, t.viewedAt, t.sourcePageviewId),
     index("pageviews_connector_time_idx").on(t.connectorId, t.viewedAt),
     index("pageviews_visit_idx").on(t.visitId),
+    // Newest first, people only: what the dashboard reads by default.
+    index("pageviews_connector_time_human_idx")
+      .on(t.connectorId, t.viewedAt.desc().nullsFirst())
+      .where(sql`not is_bot`),
   ],
 );
 
@@ -442,6 +451,10 @@ export const events = pgTable(
     index("events_pending_properties_idx")
       .on(t.connectorId, t.occurredAt, t.id)
       .where(sql`has_properties and properties_fetched_at is null`),
+    // Newest first, people only, like pageviews_connector_time_human_idx.
+    index("events_connector_time_human_idx")
+      .on(t.connectorId, t.occurredAt.desc().nullsFirst())
+      .where(sql`not is_bot`),
   ],
 );
 
@@ -772,6 +785,14 @@ export const syncRuns = pgTable(
   },
   (t) => [
     index("sync_runs_connector_started_idx").on(t.connectorId, t.startedAt),
+    index("sync_runs_connector_started_desc_idx").on(
+      t.connectorId,
+      t.startedAt.desc().nullsFirst(),
+    ),
+    // Finds a connector's last run that brought data in.
+    index("sync_runs_connector_finished_ok_idx")
+      .on(t.connectorId, t.finishedAt.desc().nullsFirst())
+      .where(sql`status in ('success', 'partial')`),
     check("sync_runs_status_check", oneOf(t.status.name, SYNC_RUN_STATUSES)),
   ],
 );
@@ -1128,6 +1149,9 @@ export const sitePages = pgTable(
   (t) => [
     primaryKey({ name: "site_pages_pkey", columns: [t.projectId, t.pageKey] }),
     index("site_pages_redirect_idx").on(t.projectId, t.redirectTo),
+    index("site_pages_sitemap_idx").on(t.projectId, t.pageKey).where(sql`in_sitemap`),
+    index("site_pages_due_read_idx").on(t.projectId, t.inSitemap, t.readAt),
+    index("site_pages_sitemaps_gin_idx").using("gin", t.sitemaps),
   ],
 );
 
@@ -1401,6 +1425,7 @@ export const bingPages = pgTable(
   (t) => [
     primaryKey({ name: "bing_pages_pkey", columns: [t.connectorId, t.week, t.page] }),
     index("bing_pages_page_key_idx").on(t.connectorId, t.pageKey),
+    index("bing_pages_page_key_week_idx").on(t.connectorId, t.pageKey, t.week),
   ],
 );
 
@@ -1458,6 +1483,7 @@ export const bingPositions = pgTable(
       name: "bing_positions_pkey",
       columns: [t.connectorId, t.page, t.term, t.week, t.position],
     }),
+    index("bing_positions_page_key_idx").on(t.connectorId, t.pageKey, t.term, t.week),
   ],
 );
 
@@ -1478,6 +1504,7 @@ export const bingUrlInfo = pgTable(
   (t) => [
     primaryKey({ name: "bing_url_info_pkey", columns: [t.connectorId, t.page, t.day] }),
     index("bing_url_info_page_key_idx").on(t.connectorId, t.pageKey),
+    index("bing_url_info_latest_idx").on(t.connectorId, t.page, t.day.desc().nullsFirst()),
   ],
 );
 
@@ -1497,7 +1524,10 @@ export const bingSitemaps = pgTable(
     compressed: boolean("compressed"),
     gone: boolean("gone").notNull().default(false),
   },
-  (t) => [primaryKey({ name: "bing_sitemaps_pkey", columns: [t.connectorId, t.url, t.day] })],
+  (t) => [
+    primaryKey({ name: "bing_sitemaps_pkey", columns: [t.connectorId, t.url, t.day] }),
+    index("bing_sitemaps_day_idx").on(t.connectorId, t.day),
+  ],
 );
 
 export const BING_ISSUE_KINDS = [
@@ -1527,6 +1557,7 @@ export const bingSiteIssues = pgTable(
       name: "bing_site_issues_pkey",
       columns: [t.connectorId, t.kind, t.item, t.day],
     }),
+    index("bing_site_issues_day_idx").on(t.connectorId, t.day),
     check("bing_site_issues_kind_check", oneOf(t.kind.name, BING_ISSUE_KINDS)),
   ],
 );
@@ -1548,6 +1579,7 @@ export const bingBacklinks = pgTable(
       name: "bing_backlinks_pkey",
       columns: [t.connectorId, t.page, t.sourceUrl, t.day],
     }),
+    index("bing_backlinks_page_key_idx").on(t.connectorId, t.pageKey),
   ],
 );
 
@@ -1775,7 +1807,10 @@ export const gscSitemaps = pgTable(
     contents: jsonb("contents").$type<{ type: string; submitted: number }[]>(),
     gone: boolean("gone").notNull().default(false),
   },
-  (t) => [primaryKey({ name: "gsc_sitemaps_pkey", columns: [t.connectorId, t.path, t.day] })],
+  (t) => [
+    primaryKey({ name: "gsc_sitemaps_pkey", columns: [t.connectorId, t.path, t.day] }),
+    index("gsc_sitemaps_day_idx").on(t.connectorId, t.day),
+  ],
 );
 
 /** Google's index status of one page, a new row only when it changed (URL inspection). */
@@ -1801,6 +1836,7 @@ export const gscUrlInspection = pgTable(
   (t) => [
     primaryKey({ name: "gsc_url_inspection_pkey", columns: [t.connectorId, t.page, t.day] }),
     index("gsc_url_inspection_page_key_idx").on(t.connectorId, t.pageKey),
+    index("gsc_url_inspection_latest_idx").on(t.connectorId, t.page, t.day.desc().nullsFirst()),
   ],
 );
 
@@ -2581,6 +2617,12 @@ export const githubReleaseAssets = pgTable(
   },
   (t) => [
     primaryKey({ name: "github_release_assets_pkey", columns: [t.connectorId, t.assetId, t.day] }),
+    index("github_release_assets_release_idx").on(
+      t.connectorId,
+      t.releaseId,
+      t.assetId,
+      t.day.desc().nullsFirst(),
+    ),
   ],
 );
 
@@ -2664,6 +2706,10 @@ export const githubIssues = pgTable(
   (t) => [
     primaryKey({ name: "github_issues_pkey", columns: [t.connectorId, t.number] }),
     index("github_issues_updated_idx").on(t.connectorId, t.updatedAt),
+    index("github_issues_state_pr_idx").on(t.connectorId, t.state, t.isPullRequest),
+    index("github_issues_created_idx").on(t.connectorId, t.createdAt),
+    index("github_issues_closed_idx").on(t.connectorId, t.closedAt),
+    index("github_issues_merged_idx").on(t.connectorId, t.mergedAt),
   ],
 );
 
@@ -2719,7 +2765,11 @@ export const githubDiscussions = pgTable(
     answeredAt: utc("answered_at"),
     closed: boolean("closed").notNull().default(false),
   },
-  (t) => [primaryKey({ name: "github_discussions_pkey", columns: [t.connectorId, t.number] })],
+  (t) => [
+    primaryKey({ name: "github_discussions_pkey", columns: [t.connectorId, t.number] }),
+    index("github_discussions_created_idx").on(t.connectorId, t.createdAt),
+    index("github_discussions_updated_idx").on(t.connectorId, t.updatedAt),
+  ],
 );
 
 /** Weekly code churn (/stats/code_frequency): lines added and removed per UTC Sunday week. */
