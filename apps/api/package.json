@@ -12,7 +12,7 @@
     "start": "node --import tsx --env-file-if-exists=../../.env src/index.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "@pragnatics/analytics": "workspace:*",
     "@pragnatics/auth": "workspace:*",
     "@pragnatics/connectors": "workspace:*",
