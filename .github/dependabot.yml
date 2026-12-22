@@ -1,0 +1,82 @@
+# Dependabot version updates: weekly pull requests that keep dependencies
+# current. Security fixes are separate (repository settings, "Dependabot
+# security updates"): they open as soon as an advisory is published and skip
+# the cooldown below.
+#
+# cooldown: wait a few days before proposing a new release, so a bad or
+# hijacked release is usually pulled before it reaches a pull request here.
+version: 2
+
+updates:
+  # Every package.json in the pnpm workspace; they share one pnpm-lock.yaml.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 5
+      semver-major-days: 14
+    open-pull-requests-limit: 5
+    ignore:
+      # The Node.js types follow the Node.js version in .nvmrc and the
+      # Dockerfile. Raise them together with those, by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    # A dependency joins the first group it matches, so the families that
+    # must move together come before the catch-all.
+    groups:
+      better-auth:
+        patterns:
+          - "better-auth"
+          - "@better-auth/*"
+          - "better-call"
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 5
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  # The image tags follow a major version only (node:22-..., postgres:17), so
+  # the registry already delivers their minor and patch releases. A new major
+  # is a deliberate change made by hand: Node.js together with .nvmrc,
+  # package.json "engines" and CI; PostgreSQL needs a data upgrade on every
+  # self-hosted server. Raise the limits below when those move.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 5
+    ignore:
+      - dependency-name: "node"
+        versions: [">= 23"]
+
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 5
+    ignore:
+      - dependency-name: "postgres"
+        versions: [">= 18"]
