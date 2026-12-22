@@ -1301,7 +1301,10 @@ export function createMcp(
     // OAuth: checks the token's signature, issuer, expiry, scope, and that it was
     // made for this address. Without a token it answers 401 with where to sign in.
     const guarded = requireMcpAuth(
-      auth,
+      // The cast works around better-auth 1.7.30 typing the auth it accepts too
+      // narrowly: it rejects a `verification` option that has no
+      // `storeInDatabase`, a field it only reads when present.
+      auth as Parameters<typeof requireMcpAuth>[0],
       async (r, claims) => {
         const caller = await callerFromOAuth(db, claims as { sub?: string; azp?: unknown });
         if (!caller)

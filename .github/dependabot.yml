@@ -23,14 +23,19 @@ updates:
       # Dockerfile. Raise them together with those, by hand.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # better-auth depends on one exact better-call version, and a second
+      # copy breaks its types. Set it by hand to the version the new
+      # better-auth asks for, in the same pull request.
+      - dependency-name: "better-call"
     # A dependency joins the first group it matches, so the families that
     # must move together come before the catch-all.
     groups:
+      # All of these must be on the same version. Dependabot has left the
+      # @better-auth/* packages behind before: check every one moved.
       better-auth:
         patterns:
           - "better-auth"
           - "@better-auth/*"
-          - "better-call"
       react:
         patterns:
           - "react"
