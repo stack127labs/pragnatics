@@ -761,12 +761,7 @@ export function groupCardNotes(views: readonly GroupCardView[]): string[] {
 
 /** What the groups list shows in the cards' place. */
 export type GroupsListState =
-  | "groups-failed"
-  | "empty"
-  | "bad-dates"
-  | "cards-failed"
-  | "loading"
-  | "cards";
+  "groups-failed" | "empty" | "bad-dates" | "cards-failed" | "loading" | "cards";
 
 /**
  * The groups list's state, in order: the names failed, no groups, custom

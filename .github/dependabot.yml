@@ -27,6 +27,10 @@ updates:
       # copy breaks its types. Set it by hand to the version the new
       # better-auth asks for, in the same pull request.
       - dependency-name: "better-call"
+      # better-auth brings its own kysely. Dependabot raises only the one in
+      # the root package.json, and the second copy breaks better-auth's types.
+      # Raise it by hand, then run `pnpm dedupe` so one copy is left.
+      - dependency-name: "kysely"
     # A dependency joins the first group it matches, so the families that
     # must move together come before the catch-all.
     groups:

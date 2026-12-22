@@ -21,12 +21,7 @@ import {
 export { SITE_HEALTH_PARTS, type SiteHealthPart };
 
 export type SiteProblem =
-  | "error"
-  | "not_found"
-  | "blocked"
-  | "not_indexed"
-  | "unknown"
-  | "redirect";
+  "error" | "not_found" | "blocked" | "not_indexed" | "unknown" | "redirect";
 
 export interface SiteHealthAnswer {
   scope: { site: true };

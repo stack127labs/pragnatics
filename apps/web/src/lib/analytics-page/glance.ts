@@ -23,13 +23,7 @@ import { valueText } from "../top-list.ts";
 // ---------------------------------------------------------------------------
 
 type GlanceKey =
-  | "visitors"
-  | "visits"
-  | "pageviews"
-  | "bounceRate"
-  | "avgVisitDuration"
-  | "keyEvents"
-  | "events";
+  "visitors" | "visits" | "pageviews" | "bounceRate" | "avgVisitDuration" | "keyEvents" | "events";
 
 interface GlanceDef {
   id: GlanceKey;

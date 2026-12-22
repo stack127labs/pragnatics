@@ -24,10 +24,7 @@ export const AD_METRICS: Record<string, AdMetricDef> = {
   ...LATEST,
 };
 export type AdMetricKey =
-  | keyof typeof DERIVED
-  | keyof typeof STORED
-  | keyof typeof WEIGHTED
-  | keyof typeof LATEST;
+  keyof typeof DERIVED | keyof typeof STORED | keyof typeof WEIGHTED | keyof typeof LATEST;
 export const AD_METRIC_KEYS = Object.keys(AD_METRICS) as AdMetricKey[];
 
 /** Keys a client may store in a row's metrics (stored counts and networks' own values). */
