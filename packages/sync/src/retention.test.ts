@@ -498,8 +498,8 @@ describe.skipIf(!url)("raw-row retention", () => {
 
   /** Pageviews (one visit each, its own visitor) at times on paths, and a custom event with each. */
   const views = (connectorId: string, list: { at: string; path: string; device?: string }[]) =>
-    conn.db.transaction((tx) =>
-      ingestBatch(
+    conn.db.transaction(async (tx) => {
+      const result = await ingestBatch(
         tx,
         {
           connectorId,
@@ -537,8 +537,10 @@ describe.skipIf(!url)("raw-row retention", () => {
             urlPath: v.path,
           })),
         },
-      ),
-    );
+      );
+      await tx.execute(sql`select pg_stat_force_next_flush()`);
+      return result;
+    });
   /** A website project keeping 3 months, with one Umami connector. */
   const site = async (name: string, values: Partial<typeof schema.projects.$inferInsert> = {}) => {
     const [p] = await conn.db
@@ -899,11 +901,14 @@ describe.skipIf(!url)("raw-row retention", () => {
     await views(c.id, AUGUST);
     await imported(c.id, "2026-12-06T09:00:00Z");
     // A month big enough to be worth giving back: 30,000 more pageviews.
-    await conn.db.execute(sql`
-      insert into pageviews (connector_id, visit_id, visitor_id, source_pageview_id, viewed_at, url_path, page_key)
-      select connector_id, visit_id, visitor_id, 'bulk' || g, viewed_at + g * interval '1 second', url_path, page_key
-      from pageviews, generate_series(1, 30000) g
-      where connector_id = ${c.id} and source_pageview_id = 'p0'`);
+    await conn.db.transaction(async (tx) => {
+      await tx.execute(sql`
+        insert into pageviews (connector_id, visit_id, visitor_id, source_pageview_id, viewed_at, url_path, page_key)
+        select connector_id, visit_id, visitor_id, 'bulk' || g, viewed_at + g * interval '1 second', url_path, page_key
+        from pageviews, generate_series(1, 30000) g
+        where connector_id = ${c.id} and source_pageview_id = 'p0'`);
+      await tx.execute(sql`select pg_stat_force_next_flush()`);
+    });
     const size = async () =>
       Number(
         (
@@ -914,18 +919,22 @@ describe.skipIf(!url)("raw-row retention", () => {
       );
     const full = await size();
     expect(full).toBeGreaterThan(2 * 1024 * 1024);
-    // Removing rows alone leaves their space; retention then gives it back
-    // (Postgres's statistics must count the partition empty: analyze).
+    // run() calls reclaimPartitions itself at the end. When Postgres flushes
+    // the batch-delete stats before that step, run() already gives the space
+    // back; otherwise analyze updates the stats and the next reclaimPartitions
+    // call gives it back (as the next worker run does).
     const logs: string[] = [];
     const [r] = await run({ log: (m) => logs.push(m) });
     expect(r).toMatchObject({ saved: ["2026-08"], removed: { pageviews: 30_008 } });
-    await conn.db.execute(sql`analyze pageviews_y2026m08`);
-    const back = await reclaimPartitions({ db: conn.db }, { log: (m) => logs.push(m) });
-    expect(back.partitions).toContain("pageviews_y2026m08");
+    if ((await size()) >= 200 * 1024) {
+      await conn.db.execute(sql`analyze pageviews_y2026m08`);
+      const back = await reclaimPartitions({ db: conn.db }, { log: (m) => logs.push(m) });
+      expect(back.partitions).toContain("pageviews_y2026m08");
+      expect(back.bytes).toBeGreaterThan(full - 200 * 1024);
+    }
     expect(await size()).toBeLessThan(200 * 1024);
-    expect(back.bytes).toBeGreaterThan(full - 200 * 1024);
     expect(logs.join("\n")).toMatch(
-      /Gave back [\d.]+ MB of disk space from \d+ emptied raw partition/,
+      /Gave back [\d.]+ MB of disk space from \d+ emptied raw partition\(s\): .*pageviews_y2026m08/,
     );
     // A partition with rows is left as it is, and the month works as before.
     await views(c.id, [{ at: "2026-11-02T08:00:00Z", path: "/a" }]);
@@ -1144,8 +1153,8 @@ describe.skipIf(!url)("raw retention counts every change to the raw rows it save
   }
   /** One visit with one pageview (and an event, `event`) per item, imported as an import does. */
   const ingest = (connectorId: string, list: Visit[]) =>
-    conn.db.transaction((tx) =>
-      ingestBatch(
+    conn.db.transaction(async (tx) => {
+      const result = await ingestBatch(
         tx,
         {
           connectorId,
@@ -1189,8 +1198,10 @@ describe.skipIf(!url)("raw retention counts every change to the raw rows it save
               urlPath: v.path ?? "/A",
             })),
         },
-      ),
-    );
+      );
+      await tx.execute(sql`select pg_stat_force_next_flush()`);
+      return result;
+    });
   const counter = async (connectorId: string) =>
     (
       await conn.db.execute<{ changes: number; seen: number; tries: number }>(sql`
@@ -1493,12 +1504,17 @@ describe.skipIf(!url)("raw retention counts every change to the raw rows it save
   /** A past month's pageviews partition of about 4 MB whose rows are all removed. */
   const emptied = async (connectorId: string, month: string) => {
     await ingest(connectorId, [{ id: "seed", at: `${month}-02T10:00:00Z` }]);
-    await conn.db.execute(sql`
-      insert into pageviews (connector_id, visit_id, visitor_id, source_pageview_id, viewed_at, url_path, page_key)
-      select connector_id, visit_id, visitor_id, 'bulk' || g, viewed_at + g * interval '1 second', url_path, page_key
-      from pageviews, generate_series(1, 30000) g
-      where connector_id = ${connectorId} and source_pageview_id = 'seedp'`);
-    await conn.db.execute(sql`delete from pageviews where connector_id = ${connectorId}`);
+    await conn.db.transaction(async (tx) => {
+      await tx.execute(sql`
+        insert into pageviews (connector_id, visit_id, visitor_id, source_pageview_id, viewed_at, url_path, page_key)
+        select connector_id, visit_id, visitor_id, 'bulk' || g, viewed_at + g * interval '1 second', url_path, page_key
+        from pageviews, generate_series(1, 30000) g
+        where connector_id = ${connectorId} and source_pageview_id = 'seedp'`);
+      await tx.execute(sql`delete from pageviews where connector_id = ${connectorId}`);
+      // Flush this backend's pending insert/delete counts before analyze so a
+      // delayed flush cannot push live_tuples back above 0 on another connection.
+      await tx.execute(sql`select pg_stat_force_next_flush()`);
+    });
     const table = `pageviews_y${month.slice(0, 4)}m${month.slice(5, 7)}`;
     await conn.db.execute(sql.raw(`analyze ${table}`));
     return table;
@@ -1564,6 +1580,9 @@ describe.skipIf(!url)("raw retention counts every change to the raw rows it save
       retentionTestHooks.beforeReindex = undefined;
       await reader`rollback`.catch(() => {});
       reader.release();
+      // Flush the importer connection's pending +1 insert before releasing it,
+      // so a delayed flush cannot bump live_tuples above 0 after analyze below.
+      await importer.unsafe("select pg_stat_force_next_flush()").catch(() => {});
       importer.release();
     }
     expect(waited).toBeGreaterThanOrEqual(0);
