@@ -142,14 +142,7 @@ export type ConnectorType =
 
 /** The ad network connectors. */
 export type AdType =
-  | "adsense"
-  | "mediavine"
-  | "ezoic"
-  | "raptive"
-  | "gam"
-  | "mgid"
-  | "sovrn"
-  | "freestar";
+  "adsense" | "mediavine" | "ezoic" | "raptive" | "gam" | "mgid" | "sovrn" | "freestar";
 
 /** One connector of a project (GET /api/projects/ID/connectors). */
 export interface Connector {

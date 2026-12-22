@@ -115,11 +115,7 @@ export interface BingSitemapsAnswer {
 }
 
 export type BingIssueKind =
-  | "crawl_issue"
-  | "blocked_url"
-  | "deep_link_block"
-  | "query_parameter"
-  | "connected_page";
+  "crawl_issue" | "blocked_url" | "deep_link_block" | "query_parameter" | "connected_page";
 
 export interface BingIssuesAnswer {
   meta: BingMeta;

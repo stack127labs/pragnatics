@@ -159,12 +159,7 @@ export function fieldOfError(message: string, sent: string[]): string | null {
 
 export type HistoryCopyMode = "estimate" | "copy" | "all";
 export type HistoryCopyStatus =
-  | "queued"
-  | "running"
-  | "estimated"
-  | "main-ready"
-  | "done"
-  | "stopped";
+  "queued" | "running" | "estimated" | "main-ready" | "done" | "stopped";
 
 export interface HistoryCopyState {
   mode: HistoryCopyMode;

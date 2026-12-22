@@ -20,7 +20,7 @@
     "bowser": "^2.15.1",
     "detect-browser": "^5.3.0",
     "drizzle-orm": "^0.45.4",
-    "isbot": "^5.2.5",
+    "isbot": "^5.2.6",
     "mmdb-lib": "^3.0.5",
     "zod": "^4.6.7"
   }

@@ -38,13 +38,7 @@ export interface AdsNumbers {
  * it (its docs don't say whether it is a fraction or a percent).
  */
 export type AdsMetricUnit =
-  | "count"
-  | "money"
-  | "percent"
-  | "ratio"
-  | "seconds"
-  | "score"
-  | "unknown";
+  "count" | "money" | "percent" | "ratio" | "seconds" | "score" | "unknown";
 
 /** One metric an answer has values for (meta.metrics). */
 export interface AdsMetricMeta {
@@ -199,9 +193,4 @@ export interface AdsPageAnswer {
 // ---------------------------------------------------------------------------
 
 export type AdsMetricId =
-  | "revenue"
-  | "rpm"
-  | "pragnaticsRpm"
-  | "networkPageviews"
-  | "impressions"
-  | "clicks";
+  "revenue" | "rpm" | "pragnaticsRpm" | "networkPageviews" | "impressions" | "clicks";

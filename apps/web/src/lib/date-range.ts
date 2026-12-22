@@ -344,8 +344,7 @@ export function parseDay(text: string): string | null {
 }
 
 export type Checked =
-  | { ok: true; from: string; to: string; days: number }
-  | { ok: false; error: string | null };
+  { ok: true; from: string; to: string; days: number } | { ok: false; error: string | null };
 
 /**
  * Two typed dates against the limits. `error` is null when nothing is wrong
