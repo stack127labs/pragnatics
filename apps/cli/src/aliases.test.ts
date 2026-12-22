@@ -3,14 +3,20 @@
 // before one is needed).
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createDb, resetDatabase, schema } from "@pragnatics/db";
 import { describe, expect, it } from "vitest";
 import { aliases, commandName } from "./aliases.ts";
 
 const INDEX = fileURLToPath(new URL("./index.ts", import.meta.url));
-const source = readFileSync(INDEX, "utf8");
+// The commands and the help text live in commands/*.ts; index.ts joins them.
+const COMMANDS = fileURLToPath(new URL("./commands/", import.meta.url));
+const source = readdirSync(COMMANDS)
+  .filter((file) => file.endsWith(".ts"))
+  .sort()
+  .map((file) => readFileSync(`${COMMANDS}${file}`, "utf8"))
+  .join("\n");
 
 const url = process.env.TEST_DATABASE_URL;
 
