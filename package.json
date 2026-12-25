@@ -31,7 +31,8 @@
     "worker": "pnpm --filter @pragnatics/worker start",
     "api": "pnpm --filter @pragnatics/api start",
     "db:rehearse": "pnpm --filter @pragnatics/cli db:rehearse",
-    "build:server": "node scripts/build-server.mjs"
+    "build:server": "node scripts/build-server.mjs",
+    "release:version": "node scripts/release/version.mjs set"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
