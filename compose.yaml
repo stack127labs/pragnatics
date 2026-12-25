@@ -3,8 +3,13 @@
 #
 #   cp .env.example .env     then set PRAGNATICS_POSTGRES_PASSWORD, BETTER_AUTH_SECRET,
 #                            PRAGNATICS_SECRET_KEY and PRAGNATICS_PUBLIC_URL in it
-#   PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+#   docker compose up -d     downloads the ready-made image and starts it
 #   docker compose logs api  the first-run setup code is in the server's log
+#
+# The image is the latest release, published ready-made (PRAGNATICS_IMAGE picks
+# another one). To build it from this checkout instead (Dockerfile):
+#
+#   PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
 #
 # Settings come from .env next to this file. DATABASE_URL, PRAGNATICS_API_HOST,
 # PRAGNATICS_API_PORT, PRAGNATICS_ANALYTICS_DIR and PRAGNATICS_GEO_DIR are set here, for the
@@ -12,6 +17,15 @@
 # PRAGNATICS_GEO_DB, PRAGNATICS_MAXMIND_*) is set in .env if you change its defaults.
 
 x-pragnatics: &pragnatics
+  # The ready-made image of the latest release. "docker compose up -d"
+  # downloads it once; "docker compose pull" gets a newer one. Set
+  # PRAGNATICS_IMAGE in .env for one exact release
+  # (ghcr.io/stack127labs/pragnatics:0.1.0) or the newest unreleased build
+  # (ghcr.io/stack127labs/pragnatics:edge).
+  image: ${PRAGNATICS_IMAGE:-ghcr.io/stack127labs/pragnatics:latest}
+  # Only "docker compose up -d --build" uses this: it builds the image from
+  # this checkout instead of downloading it (and when the image can't be
+  # downloaded, "up" builds it too).
   build:
     context: .
     # The version the server and the dashboard report (Dockerfile). Build with
@@ -19,7 +33,6 @@ x-pragnatics: &pragnatics
     # or they report "dev".
     args:
       PRAGNATICS_BUILD_COMMIT: ${PRAGNATICS_BUILD_COMMIT:-}
-  image: pragnatics:local
   restart: unless-stopped
   env_file:
     - path: .env

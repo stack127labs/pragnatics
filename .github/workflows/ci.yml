@@ -89,3 +89,14 @@ jobs:
         env:
           E2E_REQUIRE_BROWSER: "1"
         run: pnpm test:e2e
+
+      # The Docker image runs the server compiled to JavaScript, not the
+      # TypeScript the tests above ran. The same browser tests run against it.
+      - name: Compile the server
+        run: pnpm build:server
+
+      - name: Run browser end-to-end tests against the compiled server
+        env:
+          E2E_REQUIRE_BROWSER: "1"
+          E2E_COMPILED_SERVER: "1"
+        run: pnpm test:e2e

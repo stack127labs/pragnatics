@@ -5,12 +5,30 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./build": "./src/build.ts",
-    "./range": "./src/range.ts",
-    "./time-zone": "./src/time-zone.ts",
-    "./zone-ask": "./src/zone-ask.ts",
-    "./tag-testing": "./src/tag/mmdb-fixture.ts"
+    ".": {
+      "pragnatics-compiled": "./dist/index.js",
+      "default": "./src/index.ts"
+    },
+    "./build": {
+      "pragnatics-compiled": "./dist/build.js",
+      "default": "./src/build.ts"
+    },
+    "./range": {
+      "pragnatics-compiled": "./dist/range.js",
+      "default": "./src/range.ts"
+    },
+    "./time-zone": {
+      "pragnatics-compiled": "./dist/time-zone.js",
+      "default": "./src/time-zone.ts"
+    },
+    "./zone-ask": {
+      "pragnatics-compiled": "./dist/zone-ask.js",
+      "default": "./src/zone-ask.ts"
+    },
+    "./tag-testing": {
+      "pragnatics-compiled": "./dist/tag-testing.js",
+      "default": "./src/tag/mmdb-fixture.ts"
+    }
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

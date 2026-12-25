@@ -40,10 +40,10 @@ Set these four values in `.env`:
 - `PRAGNATICS_SECRET_KEY` — `openssl rand -base64 32` (**keep a separate backup copy** — saved connector keys cannot be read after a restore without it)
 - `PRAGNATICS_PUBLIC_URL` — the URL you open in a browser (for example `https://analytics.example.com`)
 
-Start Pragnatics:
+Start Pragnatics (this downloads the ready-made image of the latest release):
 
 ```sh
-PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+docker compose up -d
 ```
 
 Full install, reverse proxy / tunnel setup, Linux (`systemd`), macOS (`launchd`), updates and tested backup/restore commands: **[docs/self-host.md](docs/self-host.md)**. Every setting: [.env.example](.env.example).
@@ -125,6 +125,7 @@ packages/site-reader polite sitemap and page reader
 packages/tracker     browser script (/p.js)
 testing/e2e          real-browser end-to-end test suite
 scripts/docker       Docker image entrypoints (Dockerfile and compose.yaml at root)
+scripts/build-server.mjs   compiles the server to JavaScript for the Docker image
 scripts/linux        systemd units and installer
 scripts/macos        LaunchAgents and installer
 ```

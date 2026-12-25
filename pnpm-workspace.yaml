@@ -8,3 +8,7 @@ overrides:
   # dev-server advisory (GHSA-67mh-4wv8-2f99, fixed in 0.25.0). Remove this
   # once drizzle-kit drops @esbuild-kit.
   "@esbuild-kit/core-utils>esbuild": "^0.25.0"
+  # Next.js is never used here: the dashboard is a Vite app. It was only
+  # installed (about 290 MB, in the Docker image too) as an optional extra of
+  # better-auth and of geist, whose font files are all the dashboard takes.
+  next: "-"

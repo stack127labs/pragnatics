@@ -48,12 +48,12 @@ A small server works: 1 CPU and 2 GB of memory is enough for a few sites. See [M
 3. Start it:
 
    ```sh
-   PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+   docker compose up -d
    ```
 
-   `PRAGNATICS_BUILD_COMMIT` is the version the server and the dashboard report. The image has no `.git` folder, so without it they report `dev` and the dashboard can't tell you when a new version is deployed (the server's log says so when it starts).
+   This downloads the ready-made image of the latest release (`ghcr.io/stack127labs/pragnatics`, for Intel/AMD and ARM servers), starts Postgres, brings the database up to date (the `migrate` service), then starts the server (`api`) and the worker. On every start the database is brought up to date first; the server and the worker wait for it.
 
-   This builds the image, starts Postgres, brings the database up to date (the `migrate` service), then starts the server (`api`) and the worker. On every start the database is brought up to date first; the server and the worker wait for it.
+   To stay on one release, set `PRAGNATICS_IMAGE` in `.env`, for example `ghcr.io/stack127labs/pragnatics:0.1.0`. `ghcr.io/stack127labs/pragnatics:edge` is the newest build of the main branch, before it is released. You can also [build the image yourself](#build-the-image-yourself).
 
 4. Find the setup code and make the first account (the admin):
 
@@ -72,13 +72,27 @@ Everyday commands:
 ```sh
 docker compose logs -f api worker            # logs
 docker compose run --rm worker cli status    # the command-line tool (any pnpm cli command)
-git pull && PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build   # update
+git pull && docker compose pull && docker compose up -d   # update to the latest release
 docker compose down                          # stop (data stays in the volumes)
 ```
 
 The worker starts only once the server answers, and each run waits (up to 2 minutes) for the server to answer before it starts, so the server always runs the newer version first. To go back to an older release from before chunked counting-copy parts, first run `docker compose stop worker && docker compose run --rm worker cli analytics unchunk` with the newer image, then start the older one.
 
 The worker in Docker runs in a loop: one run every `PRAGNATICS_WORKER_INTERVAL` seconds (default 300), the next at once when a run took longer. Its health check turns unhealthy when no run succeeded in 30 minutes (`PRAGNATICS_WORKER_HEALTH_GRACE`, in seconds); a failed run doesn't count, and the check's output says how many runs in a row failed (`docker inspect --format '{{json .State.Health}}'` on the worker container).
+
+### Build the image yourself
+
+You don't need to: every release's image is built from this repository and published ready-made (`.github/workflows/image.yml`). To run your own changes, or a commit that has no release yet, build the image on the server instead. It takes a few minutes:
+
+```sh
+PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
+```
+
+`PRAGNATICS_BUILD_COMMIT` is the version the server and the dashboard report. The image has no `.git` folder, so without it they report `dev` and the dashboard can't tell you when a new version is deployed (the server's log says so when it starts). Update the same way: `git pull`, then that command again. To go back to the ready-made image, run `docker compose pull && docker compose up -d`.
+
+If the ready-made image can't be downloaded (no connection to `ghcr.io`), `docker compose up -d` builds the image too, without a version: use the command above so it reports one.
+
+The image holds the server compiled to JavaScript (`pnpm build:server`), the built dashboard and the packages they need, and no build tools. The Linux and macOS installers below run the same code as TypeScript.
 
 ## Linux with systemd
 

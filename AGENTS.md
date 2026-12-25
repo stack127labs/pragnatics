@@ -49,6 +49,14 @@ Contributor and coding-agent guidelines for the Pragnatics repository.
 - **Functions that register many things are cut by topic.** API routes are in `apps/api/src/server/*-routes.ts`, MCP tools in `apps/api/src/mcp/*-tool.ts`, CLI commands in `apps/cli/src/commands/*.ts`. What they share is in that folder's context file (`server/context.ts`, `mcp/context.ts`, `mcp/tools-context.ts`, `apps/cli/src/lib/`). Add a new route, tool or command to the file of its topic.
 - **Database tables** are in `packages/db/src/schema/*.ts`, one file per area; `packages/db/src/schema.ts` re-exports them all.
 
+## Compiled build and releases
+
+- **The Docker image runs compiled JavaScript**, not the TypeScript: `pnpm build:server` (`scripts/build-server.mjs`) compiles each server package into its own `dist/`, and node loads those with `--conditions=pragnatics-compiled`. The Linux and macOS installers, the tests and local runs still use the TypeScript with `tsx`.
+- **A package export names both files** in its `package.json`: `{ "pragnatics-compiled": "./dist/NAME.js", "default": "./src/….ts" }`. The build stops when one is missing.
+- **A file that finds other files from its own location** (`import.meta.url`) sits directly in `src/`, so the path is the same from `dist/`. The build stops when a deeper file does this.
+- **A new runtime file that is not code** (like `packages/db/migrations` or `brand/`) is added to `RELEASE_FILES` in `scripts/build-server.mjs`, or the image won't have it.
+- **Releases:** pushing a tag like `v0.2.0` publishes `ghcr.io/stack127labs/pragnatics:0.2.0` and moves `:latest` to it; every push to `main` publishes `:edge` (`.github/workflows/image.yml`). The workflow first starts the built image and checks it answers (`scripts/docker/smoke-test.sh`).
+
 ## Safety and testing rules
 
 - **Never read, print, edit or commit `.env` files or secrets.** Never pass secrets on a command line.
@@ -58,4 +66,5 @@ Contributor and coding-agent guidelines for the Pragnatics repository.
   `TEST_DATABASE_URL=postgres:///<db> pnpm --filter <pkg> exec vitest run --no-file-parallelism`
 - Run real-browser E2E tests against a migrated disposable test database after building the web app:
   `pnpm --filter @pragnatics/web build && TEST_DATABASE_URL=postgres:///<db> pnpm test:e2e`
+  Add `E2E_COMPILED_SERVER=1` after `pnpm build:server` to run them against the compiled server the Docker image runs.
 - Before finishing any change, run `pnpm lint`, `pnpm typecheck`, and the affected test suites.

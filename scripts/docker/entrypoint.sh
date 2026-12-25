@@ -10,21 +10,24 @@
 # Settings come from the environment (compose.yaml, .env). Guide: docs/self-host.md.
 set -eu
 cd /app
-TSX=/app/node_modules/tsx/dist/cli.mjs
+# The image holds compiled JavaScript (scripts/build-server.mjs). The
+# condition makes every @pragnatics/* package load its compiled dist/ file;
+# source maps make an error name the TypeScript file and line it came from.
+NODE_RUN="--conditions=pragnatics-compiled --enable-source-maps"
 
 # The worker loop's health files (only inside this container).
 STATE=/tmp/pragnatics-worker
 run_worker() {
-  NODE_OPTIONS="${PRAGNATICS_WORKER_NODE_OPTIONS:---max-old-space-size=512}" node "$TSX" apps/worker/src/index.ts
+  NODE_OPTIONS="${PRAGNATICS_WORKER_NODE_OPTIONS:---max-old-space-size=512}" node $NODE_RUN apps/worker/dist/index.js
 }
 
 case "${1:-api}" in
   api)
     export NODE_OPTIONS="${PRAGNATICS_API_NODE_OPTIONS:---max-old-space-size=1024}"
-    exec node "$TSX" apps/api/src/index.ts
+    exec node $NODE_RUN apps/api/dist/index.js
     ;;
   migrate)
-    exec node "$TSX" packages/db/scripts/migrate.ts
+    exec node $NODE_RUN packages/db/dist/migrate.js
     ;;
   worker-once)
     run_worker
@@ -107,7 +110,7 @@ case "${1:-api}" in
     ;;
   cli)
     shift
-    exec node "$TSX" apps/cli/src/index.ts "$@"
+    exec node $NODE_RUN apps/cli/dist/index.js "$@"
     ;;
   *)
     echo "Unknown command \"$1\". Use api, worker, worker-once, worker-health, migrate or cli." >&2
