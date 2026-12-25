@@ -8,6 +8,8 @@
 //
 // Requires TEST_DATABASE_URL, a built apps/web/dist, and Chrome/Chromium.
 // Set E2E_REQUIRE_BROWSER=1 (used in CI) to fail instead of skipping when Chrome is missing.
+// Set E2E_COMPILED_SERVER=1 (after `pnpm build:server`) to test the compiled
+// server the Docker image runs, instead of the TypeScript run with tsx.
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -25,6 +27,15 @@ import { assertSafeConnectedDatabase, assertSafeTestDatabaseUrl } from "./db-gua
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const DB_URL = process.env.TEST_DATABASE_URL;
 const REQUIRE_BROWSER = process.env.E2E_REQUIRE_BROWSER === "1";
+/** How the server is started: as the Docker image does, or with tsx (the installers). */
+const SERVER_ARGS =
+  process.env.E2E_COMPILED_SERVER === "1"
+    ? [
+        "--conditions=pragnatics-compiled",
+        "--enable-source-maps",
+        join(ROOT, "apps/api/dist/index.js"),
+      ]
+    : [join(ROOT, "node_modules/tsx/dist/cli.mjs"), join(ROOT, "apps/api/src/index.ts")];
 
 function findChrome(): string | null {
   const candidates = [
@@ -248,28 +259,24 @@ describe.skipIf(!canRun)("Pragnatics browser end-to-end checks", () => {
     const secretKey = randomBytes(32).toString("base64");
     const authSecret = randomBytes(32).toString("base64");
 
-    apiProc = spawn(
-      process.execPath,
-      [join(ROOT, "node_modules/tsx/dist/cli.mjs"), join(ROOT, "apps/api/src/index.ts")],
-      {
-        cwd: ROOT,
-        env: {
-          PATH: process.env.PATH,
-          HOME: process.env.HOME,
-          NODE_ENV: "production",
-          DATABASE_URL: DB_URL,
-          PRAGNATICS_SECRET_KEY: secretKey,
-          BETTER_AUTH_SECRET: authSecret,
-          PRAGNATICS_PUBLIC_URL: base,
-          PRAGNATICS_API_HOST: "127.0.0.1",
-          PRAGNATICS_API_PORT: String(port),
-          PRAGNATICS_ANALYTICS_DIR: analyticsDir,
-          PRAGNATICS_GEO_DB: "none",
-          PRAGNATICS_TRUST_PROXY: "loopback",
-        },
-        stdio: ["ignore", "pipe", "pipe"],
+    apiProc = spawn(process.execPath, SERVER_ARGS, {
+      cwd: ROOT,
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        NODE_ENV: "production",
+        DATABASE_URL: DB_URL,
+        PRAGNATICS_SECRET_KEY: secretKey,
+        BETTER_AUTH_SECRET: authSecret,
+        PRAGNATICS_PUBLIC_URL: base,
+        PRAGNATICS_API_HOST: "127.0.0.1",
+        PRAGNATICS_API_PORT: String(port),
+        PRAGNATICS_ANALYTICS_DIR: analyticsDir,
+        PRAGNATICS_GEO_DB: "none",
+        PRAGNATICS_TRUST_PROXY: "loopback",
       },
-    );
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     let logs = "";
     apiProc.stdout?.on("data", (buf) => {
       const s = buf.toString();

@@ -18,6 +18,9 @@ importers:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       kysely:
         specifier: 0.29.10
         version: 0.29.10

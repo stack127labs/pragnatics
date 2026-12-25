@@ -30,11 +30,13 @@
     "cli": "pnpm --filter @pragnatics/cli start",
     "worker": "pnpm --filter @pragnatics/worker start",
     "api": "pnpm --filter @pragnatics/api start",
-    "db:rehearse": "pnpm --filter @pragnatics/cli db:rehearse"
+    "db:rehearse": "pnpm --filter @pragnatics/cli db:rehearse",
+    "build:server": "node scripts/build-server.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^22.20.8",
+    "esbuild": "0.28.2",
     "kysely": "0.29.10",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
