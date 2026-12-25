@@ -8,24 +8,30 @@ Pragnatics is three parts:
 
 The server and the worker also share a folder, the **counting copy**: compact files that answer stats questions in under a second. The worker writes it and the server reads it, so both must use the same folder.
 
-There are three ways to install. Pick one:
+There are four ways to install. Pick one:
 
 | Way | For | Needs |
 | --- | --- | --- |
 | [Docker Compose](#docker-compose) (recommended) | Any Linux server, a NAS, a Mac or Windows with Docker | Docker with Compose v2.24 or newer |
 | [Linux with systemd](#linux-with-systemd) | A Linux server without Docker | Node.js 22+, pnpm, git, PostgreSQL 17 |
 | [macOS](#macos) | A Mac that stays on | Node.js 22+, pnpm, git, PostgreSQL 17 |
+| [A release download](#from-a-release-download) | A server without Docker where you run the services your own way | Node.js 22+, pnpm, PostgreSQL 17 |
+
+Every version is on the [releases page](https://github.com/stack127labs/pragnatics/releases), with its notes, its Docker image and its files to download.
 
 A small server works: 1 CPU and 2 GB of memory is enough for a few sites. See [Memory](#memory) for big sites.
 
 ## Docker Compose
 
-1. Get the code and make your settings file:
+1. Make a folder and download the two files of the latest release: `compose.yaml` (what to run) and your settings file, `.env`:
 
    ```sh
-   git clone https://github.com/stack127labs/pragnatics.git && cd pragnatics
-   cp .env.example .env
+   mkdir pragnatics && cd pragnatics
+   curl -fLO https://github.com/stack127labs/pragnatics/releases/latest/download/compose.yaml
+   curl -fL -o .env https://github.com/stack127labs/pragnatics/releases/latest/download/env.example
    ```
+
+   Or get the whole repository, which you need only to [build the image yourself](#build-the-image-yourself): `git clone https://github.com/stack127labs/pragnatics.git && cd pragnatics && cp .env.example .env`.
 
 2. In `.env`, set these four values:
 
@@ -72,9 +78,11 @@ Everyday commands:
 ```sh
 docker compose logs -f api worker            # logs
 docker compose run --rm worker cli status    # the command-line tool (any pnpm cli command)
-git pull && docker compose pull && docker compose up -d   # update to the latest release
+docker compose pull && docker compose up -d  # update to the latest release
 docker compose down                          # stop (data stays in the volumes)
 ```
+
+A release can change `compose.yaml` too. Before an update, download it again (the first `curl` line of step 1), or `git pull` if you cloned the repository. Your `.env` stays as it is.
 
 The worker starts only once the server answers, and each run waits (up to 2 minutes) for the server to answer before it starts, so the server always runs the newer version first. To go back to an older release from before chunked counting-copy parts, first run `docker compose stop worker && docker compose run --rm worker cli analytics unchunk` with the newer image, then start the older one.
 
@@ -82,7 +90,7 @@ The worker in Docker runs in a loop: one run every `PRAGNATICS_WORKER_INTERVAL` 
 
 ### Build the image yourself
 
-You don't need to: every release's image is built from this repository and published ready-made (`.github/workflows/image.yml`). To run your own changes, or a commit that has no release yet, build the image on the server instead. It takes a few minutes:
+You don't need to: every release's image is built from this repository and published ready-made (`.github/workflows/image.yml`). To run your own changes, or a commit that has no release yet, build the image on the server instead, in a clone of the repository. It takes a few minutes:
 
 ```sh
 PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
@@ -90,9 +98,9 @@ PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
 
 `PRAGNATICS_BUILD_COMMIT` is the version the server and the dashboard report. The image has no `.git` folder, so without it they report `dev` and the dashboard can't tell you when a new version is deployed (the server's log says so when it starts). Update the same way: `git pull`, then that command again. To go back to the ready-made image, run `docker compose pull && docker compose up -d`.
 
-If the ready-made image can't be downloaded (no connection to `ghcr.io`), `docker compose up -d` builds the image too, without a version: use the command above so it reports one.
+If the ready-made image can't be downloaded (no connection to `ghcr.io`), `docker compose up -d` in a clone of the repository builds the image too, without a version: use the command above so it reports one.
 
-The image holds the server compiled to JavaScript (`pnpm build:server`), the built dashboard and the packages they need, and no build tools. The Linux and macOS installers below run the same code as TypeScript.
+The image holds the server compiled to JavaScript (`pnpm build:server`), the built dashboard and the packages they need, and no build tools. A [release download](#from-a-release-download) holds the same compiled files. The Linux and macOS installers below run the same code as TypeScript.
 
 ## Linux with systemd
 
@@ -143,6 +151,51 @@ scripts/macos/install-pragnatics.sh
 ```
 
 The LaunchAgents are called `local.pragnatics.pragnatics-worker`, `.pragnatics-api` and `.pragnatics-tunnel` (set `PRAGNATICS_LAUNCHD_PREFIX` for other names; an existing install keeps its names). Node comes from `PRAGNATICS_NODE`, else `~/.local/bin/node`, else `node` on your PATH. Logs: `~/.local/state/pragnatics/`. Every setting the installer reads is listed at the top of the script.
+
+## From a release download
+
+Every [release page](https://github.com/stack127labs/pragnatics/releases) has `pragnatics-VERSION.tar.gz`: the server compiled to JavaScript and the dashboard already built, the same files the Docker image runs. It needs Node.js 22 or newer, pnpm and PostgreSQL 17, and no git and no build tools.
+
+Use it on a server without Docker where you start the two programs your own way: your own systemd units, another service manager, or a container you build. It does not install any service. The [Linux](#linux-with-systemd) and [macOS](#macos) installers do that for you, from a clone of the repository.
+
+1. Download a release, unpack it and install its packages (replace `VERSION`, for example `0.2.0`):
+
+   ```sh
+   curl -fLO https://github.com/stack127labs/pragnatics/releases/download/vVERSION/pragnatics-VERSION.tar.gz
+   tar -xzf pragnatics-VERSION.tar.gz && cd pragnatics-VERSION
+   pnpm install --prod --frozen-lockfile
+   ```
+
+2. Make the database (as in [Linux with systemd](#linux-with-systemd), step 2) and the settings file:
+
+   ```sh
+   cp .env.example .env
+   ```
+
+   In `.env`, set `DATABASE_URL`, `PRAGNATICS_SECRET_KEY`, `BETTER_AUTH_SECRET` and `PRAGNATICS_PUBLIC_URL` (the file says how to make each one). Keep a copy of the two secrets.
+
+3. Bring the database up to date and start the server:
+
+   ```sh
+   ./pragnatics migrate
+   ./pragnatics api
+   ```
+
+   The server's output has the setup code for the first account: open `PRAGNATICS_PUBLIC_URL/setup`. Keep the server running with your service manager.
+
+4. Start one worker run every 5 minutes, as the same user and from the same folder, so both use the same settings and the same [counting-copy folder](#the-counting-copy-folder). With cron:
+
+   ```
+   */5 * * * * /full/path/to/pragnatics-VERSION/pragnatics worker
+   ```
+
+   Each run waits (up to 2 minutes) for the server to answer and is skipped when it doesn't.
+
+`./pragnatics cli ARGS` is the command-line tool (`./pragnatics cli status`), and `./pragnatics help` lists the commands. Settings come from `.env` in the release's folder; a value already in the environment wins, and `PRAGNATICS_ENV_FILE=/full/path` names another settings file. Where this guide shows a command for the Linux installer that ends in `apps/cli/src/index.ts ARGS`, use `./pragnatics cli ARGS` here.
+
+To update, unpack the new release in a new folder, copy your `.env` into it and run `pnpm install --prod --frozen-lockfile` there. Stop the old server and worker, run `./pragnatics migrate` in the new folder, then start the server, and the worker after it answers.
+
+To check a download against the release's checksums, download `SHA256SUMS` from the same page into the same folder and run `sha256sum --check --ignore-missing SHA256SUMS`.
 
 ## Reach it from outside
 

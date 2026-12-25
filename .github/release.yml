@@ -1,0 +1,11 @@
+# How GitHub lists the merged pull requests on a release page, below the
+# install text (.github/workflows/release.yml, scripts/release/notes.mjs).
+# Dependabot's pull requests carry the "dependencies" label.
+changelog:
+  categories:
+    - title: What changed
+      labels: ["*"]
+      exclude:
+        labels: [dependencies]
+    - title: Dependency updates
+      labels: [dependencies]

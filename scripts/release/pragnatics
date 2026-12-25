@@ -1,0 +1,78 @@
+#!/bin/sh
+# Runs Pragnatics from a downloaded release (pragnatics-VERSION.tar.gz on
+# https://github.com/stack127labs/pragnatics/releases), without Docker:
+#
+#   ./pragnatics migrate       brings the database up to date, then exits
+#   ./pragnatics api           the server: API, MCP, sign-in and the dashboard
+#   ./pragnatics worker        one sync worker run; start one every 5 minutes
+#   ./pragnatics cli ARGS...   the command-line tool, for example: cli status
+#
+# First, once, in this folder: pnpm install --prod --frozen-lockfile
+# It needs Node.js 22 or newer and PostgreSQL 17. Guide: docs/self-host.md
+# in the repository ("From a release download").
+#
+# Settings come from the environment and from .env in this folder (copy
+# .env.example): a value already in the environment wins. PRAGNATICS_ENV_FILE
+# names another settings file and PRAGNATICS_NODE another node, each by its
+# full path.
+#
+# This file is put in the download by scripts/release/package.mjs.
+set -eu
+cd "$(dirname "$0")"
+
+case "${1:-}" in
+  api | migrate | worker | cli) ;;
+  *)
+    # The lines at the top of this file.
+    sed -n '2,17p' "$(basename "$0")" | sed 's/^# \{0,1\}//'
+    case "${1:-}" in help | --help | -h) exit 0 ;; esac
+    exit 1
+    ;;
+esac
+
+NODE="${PRAGNATICS_NODE:-node}"
+command -v "$NODE" >/dev/null 2>&1 || { echo "node was not found. Install Node.js 22 or newer, or set PRAGNATICS_NODE to its full path." >&2; exit 1; }
+major="$("$NODE" -p 'process.versions.node.split(".")[0]')"
+[ "$major" -ge 22 ] || { echo "Pragnatics needs Node.js 22 or newer; this is $("$NODE" --version)." >&2; exit 1; }
+[ -d node_modules ] || { echo "The packages are not installed yet. Run this once, in $(pwd): pnpm install --prod --frozen-lockfile" >&2; exit 1; }
+
+ENV_FILE="${PRAGNATICS_ENV_FILE:-.env}"
+if [ -n "${PRAGNATICS_ENV_FILE:-}" ] && [ ! -f "$ENV_FILE" ]; then
+  echo "The settings file $ENV_FILE (PRAGNATICS_ENV_FILE) was not found." >&2
+  exit 1
+fi
+
+# The download holds compiled JavaScript (scripts/build-server.mjs). The
+# condition makes every @pragnatics/* package load its compiled dist/ file;
+# source maps make an error name the TypeScript file and line it came from.
+run() {
+  if [ -f "$ENV_FILE" ]; then
+    exec "$NODE" --env-file="$ENV_FILE" --conditions=pragnatics-compiled --enable-source-maps "$@"
+  fi
+  exec "$NODE" --conditions=pragnatics-compiled --enable-source-maps "$@"
+}
+
+case "$1" in
+  api)
+    export NODE_OPTIONS="${PRAGNATICS_API_NODE_OPTIONS:---max-old-space-size=1024}"
+    run apps/api/dist/index.js
+    ;;
+  migrate)
+    run packages/db/dist/migrate.js
+    ;;
+  worker)
+    # Never before the server: the run waits (up to 2 minutes) until the
+    # server answers and is skipped when it doesn't (scripts/wait-for-api.mjs).
+    if [ -f "$ENV_FILE" ]; then
+      "$NODE" --env-file="$ENV_FILE" scripts/wait-for-api.mjs
+    else
+      "$NODE" scripts/wait-for-api.mjs
+    fi
+    export NODE_OPTIONS="${PRAGNATICS_WORKER_NODE_OPTIONS:---max-old-space-size=512}"
+    run apps/worker/dist/index.js
+    ;;
+  cli)
+    shift
+    run apps/cli/dist/index.js "$@"
+    ;;
+esac

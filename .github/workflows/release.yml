@@ -1,0 +1,193 @@
+# Makes the release page of a version on GitHub: its notes, and the files
+# people download (scripts/release/package.mjs):
+#
+#   pragnatics-VERSION.tar.gz   the compiled server and dashboard, for a server without Docker
+#   compose.yaml, env.example   the two files a Docker install needs
+#   SHA256SUMS                  checks a download
+#
+#   a pull request      makes the downloads, unpacks the app and starts it; publishes nothing
+#   a tag like v0.2.0   the same, then publishes the release page
+#
+# To release 0.2.0 (AGENTS.md, "Compiled build and releases"):
+#
+#   pnpm release:version 0.2.0      and merge that pull request
+#   git tag v0.2.0 && git push origin v0.2.0      on the merged commit
+#
+# The tag starts this workflow and the image's (image.yml). This one waits
+# until the release's image can be downloaded by anyone, and only then
+# publishes the page: a release page never names an image or a file that
+# isn't there.
+#
+# Run it by hand (Actions, Release, "Run workflow") with an existing tag to
+# make that tag's page when it has none, or to upload its downloads again.
+# A page that is already there keeps its text.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: An existing release tag, like v0.2.0
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+  # The tag to release. Empty for a pull request: nothing is published.
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+
+jobs:
+  downloads:
+    name: Make the downloads and check them
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pragnatics
+          POSTGRES_PASSWORD: pragnatics_ci_password
+          POSTGRES_DB: pragnatics_test
+        ports:
+          - 5432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data:rw,size=1g
+          --health-cmd="pg_isready -U pragnatics -d pragnatics_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+
+    steps:
+      # Two checkouts. "tools" is what this workflow runs on: its release
+      # scripts. "source" is the code that is released: the tag, or the pull
+      # request. For a pushed tag and a pull request they are the same
+      # commit; run by hand for an older tag, today's scripts package that
+      # tag's code.
+      - name: Get the release scripts
+        uses: actions/checkout@v7
+        with:
+          path: tools
+
+      - name: Get the code to release
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG != '' && format('refs/tags/{0}', env.TAG) || '' }}
+          path: source
+
+      - name: Enable Corepack and pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: source/package.json
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: source/pnpm-lock.yaml
+
+      # A release tag must be "v" and the version the code reports.
+      - name: Check the tag is the version in the code
+        if: env.TAG != ''
+        run: node tools/scripts/release/version.mjs check "$TAG" --root source
+
+      - name: Install dependencies
+        working-directory: source
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the dashboard
+        working-directory: source
+        run: pnpm --filter @pragnatics/web build
+
+      - name: Make the downloads
+        run: node tools/scripts/release/package.mjs --source source --out "$RUNNER_TEMP/downloads"
+
+      - name: Unpack the app, start it and check that it answers
+        env:
+          TEST_DATABASE_URL: postgres://pragnatics:pragnatics_ci_password@127.0.0.1:5432/pragnatics_test
+        run: |
+          PRAGNATICS_EXPECT_COMMIT="$(git -C source rev-parse HEAD)" \
+            tools/scripts/release/smoke-test.sh "$RUNNER_TEMP"/downloads/pragnatics-*.tar.gz
+
+      - name: Keep the downloads for the release page
+        if: env.TAG != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: downloads
+          path: ${{ runner.temp }}/downloads/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish the release page
+    needs: downloads
+    if: inputs.tag || github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - name: Get the release scripts
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Get the downloads
+        uses: actions/download-artifact@v8
+        with:
+          name: downloads
+          path: ${{ runner.temp }}/downloads
+
+      # image.yml publishes the image from the same tag, at the same time.
+      # Asked for without signing in, so a private image fails here too.
+      - name: Wait until anyone can download this release's image
+        run: |
+          name="$IMAGE:${TAG#v}"
+          for try in $(seq 1 90); do
+            if found="$(docker buildx imagetools inspect "$name" 2>/dev/null)" &&
+              grep -q "linux/amd64" <<<"$found" && grep -q "linux/arm64" <<<"$found"; then
+              echo "$name is there, for Intel/AMD and ARM."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::$name could not be downloaded without signing in, for both linux/amd64 and linux/arm64, within 30 minutes. Check the Image workflow of this tag, and that the package is public. Then run this workflow again."
+          exit 1
+
+      # The top of the page comes from scripts/release/notes.mjs; GitHub adds
+      # the merged pull requests since the release before (.github/release.yml).
+      # The release is the "Latest" one unless a newer version is tagged.
+      - name: Publish the release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tools="$GITHUB_WORKSPACE/scripts/release"
+          cd "$RUNNER_TEMP/downloads"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "The page of $TAG is already there: uploading its downloads again, its text stays."
+            gh release upload "$TAG" ./* --clobber
+          else
+            node "$tools/notes.mjs" "$TAG" "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" --jq .body >> "$RUNNER_TEMP/notes.md"
+            newest="$(git -C "$GITHUB_WORKSPACE" ls-remote --tags origin | node "$tools/version.mjs" newest "$TAG")"
+            gh release create "$TAG" ./* --verify-tag --title "Pragnatics ${TAG#v}" \
+              --notes-file "$RUNNER_TEMP/notes.md" --latest="$newest"
+          fi
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | "  " + .name)'

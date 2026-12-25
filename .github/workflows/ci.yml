@@ -83,7 +83,7 @@ jobs:
             pnpm --filter "$pkg" exec vitest run --no-file-parallelism --testTimeout=30000
             echo "::endgroup::"
           done
-          pnpm exec vitest run scripts/install.test.ts --no-file-parallelism --testTimeout=30000
+          pnpm exec vitest run scripts/ --no-file-parallelism --testTimeout=30000
 
       - name: Run browser end-to-end tests
         env:

@@ -6,7 +6,8 @@
 #   a push to main      publishes ghcr.io/stack127labs/pragnatics:edge
 #   a tag like v0.2.0   publishes :0.2.0 and moves :latest to it
 #
-# To release: git tag v0.2.0 && git push origin v0.2.0
+# To release: AGENTS.md, "Compiled build and releases". The same tag also
+# makes the release page with the downloads (release.yml).
 #
 # The image is built once for Intel/AMD servers and once for ARM servers,
 # each on a runner with that processor, and each one is started and checked
@@ -54,6 +55,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      # A release tag must be "v" and the version the code reports, or
+      # nothing is published (scripts/release/version.mjs).
+      - name: Check the tag is the version in the code
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/release/version.mjs check "$GITHUB_REF_NAME"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
