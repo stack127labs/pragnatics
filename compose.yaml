@@ -3,11 +3,13 @@
 #
 #   cp .env.example .env     then set PRAGNATICS_POSTGRES_PASSWORD, BETTER_AUTH_SECRET,
 #                            PRAGNATICS_SECRET_KEY and PRAGNATICS_PUBLIC_URL in it
+#                            (without the repository: env.example of the same release,
+#                            saved as .env next to this file)
 #   docker compose up -d     downloads the ready-made image and starts it
 #   docker compose logs api  the first-run setup code is in the server's log
 #
 # The image is the latest release, published ready-made (PRAGNATICS_IMAGE picks
-# another one). To build it from this checkout instead (Dockerfile):
+# another one). To build it instead, in a clone of the repository (Dockerfile):
 #
 #   PRAGNATICS_BUILD_COMMIT=$(git rev-parse HEAD) docker compose up -d --build
 #

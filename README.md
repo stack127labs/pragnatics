@@ -28,9 +28,12 @@ Each source keeps its own numbers and date window side by side. Pragnatics never
 
 Requirements: Docker with Compose v2.24 or newer (1 CPU and 2 GB RAM is enough for a few sites).
 
+Download the two files of the [latest release](https://github.com/stack127labs/pragnatics/releases/latest), `compose.yaml` and your settings file:
+
 ```sh
-git clone https://github.com/stack127labs/pragnatics.git && cd pragnatics
-cp .env.example .env
+mkdir pragnatics && cd pragnatics
+curl -fLO https://github.com/stack127labs/pragnatics/releases/latest/download/compose.yaml
+curl -fL -o .env https://github.com/stack127labs/pragnatics/releases/latest/download/env.example
 ```
 
 Set these four values in `.env`:
@@ -46,7 +49,7 @@ Start Pragnatics (this downloads the ready-made image of the latest release):
 docker compose up -d
 ```
 
-Full install, reverse proxy / tunnel setup, Linux (`systemd`), macOS (`launchd`), updates and tested backup/restore commands: **[docs/self-host.md](docs/self-host.md)**. Every setting: [.env.example](.env.example).
+Full install, reverse proxy / tunnel setup, Linux (`systemd`), macOS (`launchd`), running without Docker from a release download, updates and tested backup/restore commands: **[docs/self-host.md](docs/self-host.md)**. Every setting: [.env.example](.env.example). Every version, with its notes and downloads: [releases](https://github.com/stack127labs/pragnatics/releases).
 
 ## Connectors and verification status
 
@@ -126,6 +129,7 @@ packages/tracker     browser script (/p.js)
 testing/e2e          real-browser end-to-end test suite
 scripts/docker       Docker image entrypoints (Dockerfile and compose.yaml at root)
 scripts/build-server.mjs   compiles the server to JavaScript for the Docker image
+scripts/release      a release's version, downloads and notes (release page on GitHub)
 scripts/linux        systemd units and installer
 scripts/macos        LaunchAgents and installer
 ```
