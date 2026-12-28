@@ -35,13 +35,13 @@
     "release:version": "node scripts/release/version.mjs set"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@types/node": "^22.20.8",
     "esbuild": "0.28.2",
     "kysely": "0.29.10",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
 }
